@@ -78,7 +78,8 @@ while moving and sends a final snapshot with zero speed when it stops.
 succeeds. Boosters are free and the server owns all eligibility and timing.
 
 Each kind publishes `<Kind>State` (`LOCKED`, `OFFER`, `ACTIVE`, or
-`COOLDOWN`), `<Kind>ActiveUntil`, and `<Kind>ReadyAt` on the player.
+`COOLDOWN`), `<Kind>OfferUntil` for `OFFER`, `<Kind>ActiveUntil` for `ACTIVE`, and
+`<Kind>ReadyAt` for `COOLDOWN`. Each timestamp is zero outside its state.
 Nonzero timestamps use `workspace:GetServerTimeNow()`. An offer lasts 120
 seconds, or 180 seconds for TNT. Timed effects and cooldowns last 120
 seconds. ExtraWagons grants permanent rewarded wagons and enters cooldown

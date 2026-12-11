@@ -149,6 +149,7 @@ end
 
 local function publishTimer(player, kind, timer)
 	player:SetAttribute(kind .. "State", timer.state)
+	player:SetAttribute(kind .. "OfferUntil", if timer.state == "OFFER" then timer.untilTime else 0)
 	player:SetAttribute(kind .. "ActiveUntil", if timer.state == "ACTIVE" then timer.untilTime else 0)
 	player:SetAttribute(kind .. "ReadyAt", if timer.state == "COOLDOWN" then timer.untilTime else 0)
 end
