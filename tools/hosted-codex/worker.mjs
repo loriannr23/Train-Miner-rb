@@ -64,6 +64,7 @@ const slackIdentity = await slack("auth.test", {});
 const seen = (item) => messages.some((msg) => msg.user === slackIdentity.user_id
   && msg.text?.endsWith("\n" + marker(item)));
 const startsAfter = secret("TRAIN_MINER_START_AFTER");
+const preflight = process.env.TRAIN_MINER_PREFLIGHT === "true";
 const cutoff = Date.parse(startsAfter);
 if (!Number.isFinite(cutoff)) throw new Error("Invalid monitor start time");
 async function reply(item, text) {
@@ -73,20 +74,33 @@ async function reply(item, text) {
     unfurl_links: false, unfurl_media: false,
   }, true);
 }
-for (const pr of pulls) {
-  // The gameplay worker announces each PR revision once for both roles.
-  if (role !== roles.gameplay) break;
-  if (Date.parse(pr.updated_at) < cutoff) continue;
-  const status = pr.merged_at ? "merged" : pr.state;
-  await reply("pr:" + pr.number + ":" + pr.head.sha + ":" + status, "PR #" + pr.number + " (" + status + "): " + pr.html_url);
+if (preflight) {
+  if (role === roles.gameplay) {
+    const result = await newThread("read-only").run("Return TRAIN_MINER_READY exactly. Do not use tools.");
+    if (result.finalResponse.trim() !== "TRAIN_MINER_READY") throw new Error("Unexpected Codex SDK preflight response");
+  }
+  console.log("Preflight passed: repository and exact Slack thread readable; no task or Slack writes.");
+} else {
+  await processUpdates();
 }
-const item = issues.find((issue) => !issue.pull_request
-  && issue.labels.some((label) => label.name === role.label)
-  && !issue.labels.some((label) => label.name === "blocked")
-  && !pulls.some((pr) => pr.state === "open" && pr.head.ref === "agent/" + role.label + "/" + issue.number)
-  && !seen("issue:" + issue.number + ":" + issue.updated_at));
-if (role === roles.gameplay) await coordinate();
-if (item) await handleIssue(item);
+
+async function processUpdates() {
+  for (const pr of pulls) {
+    // The gameplay worker announces each PR revision once for both roles.
+    if (role !== roles.gameplay) break;
+    if (Date.parse(pr.updated_at) < cutoff) continue;
+    const status = pr.merged_at ? "merged" : pr.state;
+    await reply("pr:" + pr.number + ":" + pr.head.sha + ":" + status, "PR #" + pr.number + " (" + status + "): " + pr.html_url);
+  }
+  const item = issues.find((issue) => !issue.pull_request
+    && issue.labels.some((label) => label.name === role.label)
+    && !issue.labels.some((label) => label.name === "blocked")
+    && !pulls.some((pr) => pr.state === "open" && pr.head.ref === "agent/" + role.label + "/" + issue.number)
+    && !seen("issue:" + issue.number + ":" + issue.updated_at));
+  if (role === roles.gameplay) await coordinate();
+  if (item) await handleIssue(item);
+}
+
 function run(executable, args, env = process.env) {
   return execFileSync(executable, args, { cwd: workdir, env, encoding: "utf8", maxBuffer: 4 * 1024 * 1024 }).trim();
 }
