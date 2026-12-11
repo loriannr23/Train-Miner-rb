@@ -244,8 +244,11 @@ local function cloneModule(source, worldFrame, info, order)
 	reference.CFrame = worldFrame
 	reference.Parent = model
 
-	addAttachment(reference, "TrackIn", info.TrackIn)
-	addAttachment(reference, "TrackOut", info.TrackOut)
+	local connectors = reference:Clone()
+	connectors.Name = "Connectors"
+	connectors.Parent = model
+	addAttachment(connectors, "TrackIn", info.TrackIn)
+	addAttachment(connectors, "TrackOut", info.TrackOut)
 	for index = 2, #info.centerline - 1 do
 		addAttachment(reference, "Point" .. (index - 1), info.centerline[index], index - 1)
 	end
