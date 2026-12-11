@@ -32,3 +32,12 @@ scene.Parent = game.ServerStorage
 Start Play and hold Space or the mouse on the board. The server's snapshots drive the train, and resource updates swap or clear the affected meshes. The map button still opens the fixed overview.
 
 If the FBXs change, regenerate the local train bundle with Blender in background mode using `--python src/studio/export_meadow_train.py`.
+
+## Studio fixtures
+
+Set a string attribute `TrainMinerStudioFixture` on `ServerStorage` before pressing Play to start from a prepared state. Fixtures only apply in Studio and never touch a published game's saves.
+
+- `NearCompleteMeadow` leaves only the three weakest resources beside the track, so the level completes within seconds of driving.
+- `RichMeadow` starts with 10,000,000 coins, for buying upgrades and wagons.
+
+Remove the attribute to play a normal run.

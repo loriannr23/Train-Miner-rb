@@ -335,6 +335,36 @@ local function publishRun(player, state)
 	updateDocks(player, state)
 end
 
+local function applyStudioFixture(state)
+	local fixture = if RunService:IsStudio()
+		then game:GetService("ServerStorage"):GetAttribute("TrainMinerStudioFixture")
+		else nil
+	if fixture == "RichMeadow" then
+		state.coins = 10000000
+	elseif fixture == "NearCompleteMeadow" then
+		local kept = {}
+		for key, resource in pairs(state.resources) do
+			if touchesTrack(state, resource.x, resource.y) and resource.option.resourceType == 0 then
+				table.insert(kept, key)
+			end
+		end
+		table.sort(kept, function(a, b)
+			return state.resources[a].option.resourceDurability < state.resources[b].option.resourceDurability
+				or (state.resources[a].option.resourceDurability == state.resources[b].option.resourceDurability and a < b)
+		end)
+		local keep = {}
+		for index = 1, math.min(3, #kept) do
+			keep[kept[index]] = true
+		end
+		for key in pairs(state.resources) do
+			if not keep[key] then
+				state.resources[key] = nil
+				state.remaining -= 1
+			end
+		end
+	end
+end
+
 local function join(player)
 	if closing or states[player] or joining[player] then
 		return
@@ -392,6 +422,7 @@ local function join(player)
 		end
 		state.trackIndex = indexTrack(state)
 	end
+	applyStudioFixture(state)
 
 	joining[player] = nil
 	states[player] = state
