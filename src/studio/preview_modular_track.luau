@@ -265,7 +265,7 @@ end
 -- The first straight passes the existing sell zone on the south side.
 local route = Instance.new("Folder")
 route.Name = "TrackModules"
-local first = CFrame.lookAt(Vector3.new(-5, 1.05, 20), Vector3.new(5, 1.05, 20))
+local first = CFrame.lookAt(Vector3.new(5, 1.05, 20), Vector3.new(-5, 1.05, 20))
 local cursor = first
 local order = 0
 for _ = 1, 4 do
