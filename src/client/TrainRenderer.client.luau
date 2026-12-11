@@ -34,6 +34,7 @@ local wagonDirty = true
 local boardTemplates, cargoTower
 local trackDirty = false
 local piles = FieldPiles.new()
+local boardWatch
 local pendingPiles = {}
 
 local function levelData()
@@ -139,6 +140,7 @@ local function updateTile(cell, hp, maxHp)
 	end
 	if replacement then
 		local mesh = replacement:Clone()
+		mesh:SetAttribute("ClientStage", true)
 		mesh:PivotTo(pivot)
 		mesh.Parent = cell
 	end
@@ -150,6 +152,21 @@ local function updateTile(cell, hp, maxHp)
 		end
 	end
 	cell:SetAttribute("VisualHpStage", stage)
+end
+
+-- Server-built board parts can replicate back in after the client has swapped or cleared them.
+local function keepTileStage(descendant)
+	if not board then return end
+	local child = descendant
+	while child.Parent and child.Parent.Parent ~= board do
+		child = child.Parent
+	end
+	local tile = child.Parent
+	if not tile or tile.Parent ~= board or tile:GetAttribute("VisualHpStage") == nil then return end
+	if child.Name == "Ground" or child.Name == "OuterKerb" or child:GetAttribute("ClientStage") then return end
+	task.defer(function()
+		if child.Parent == tile then child:Destroy() end
+	end)
 end
 
 local function applyTileUpdates()
@@ -228,7 +245,9 @@ local function connectScene()
 	local nextTemplates = ReplicatedStorage:FindFirstChild("MeadowTrainTemplates")
 	local nextBoard = workspace:FindFirstChild("MeadowBoard")
 	if nextBoard ~= board then
+		if boardWatch then boardWatch:Disconnect() end
 		board = nextBoard
+		boardWatch = if board then board.DescendantAdded:Connect(keepTileStage) else nil
 		trackDirty = true
 		snapshotRequested = false
 		piles:clear()

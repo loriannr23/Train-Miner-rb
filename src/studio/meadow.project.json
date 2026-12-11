@@ -2,6 +2,11 @@
   "name": "MeadowStudio",
   "tree": {
     "$className": "DataModel",
+    "Workspace": {
+      "$properties": {
+        "StreamingEnabled": false
+      }
+    },
     "ReplicatedStorage": {
       "TrainMiner": {
         "$className": "Folder",
