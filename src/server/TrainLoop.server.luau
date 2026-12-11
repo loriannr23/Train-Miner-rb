@@ -12,19 +12,12 @@ local drive = root:WaitForChild("Drive")
 local buyUpgrade = root:WaitForChild("BuyUpgrade")
 local tileChanged = root:WaitForChild("TileChanged")
 
-local function createRemote(name)
-	local remote = Instance.new("RemoteEvent")
-	remote.Name = name
-	remote.Parent = root
-	return remote
-end
-
-local trainState = createRemote("TrainState")
-local trackChanged = createRemote("TrackChanged")
+local trainState = root:WaitForChild("TrainState")
+local trackChanged = root:WaitForChild("TrackChanged")
 local HttpService = game:GetService("HttpService")
 
 local snapshotInterval = 0.1
-local station = { x = 29.5, y = 30.5, areaSize = 6 }
+local station = { x = 29.5, y = 30.5, areaSize = 3 }
 local states = {}
 local prices = {
 	AddWagon = Config.addWagonPrices,
@@ -274,13 +267,24 @@ local function updateCargo(state, locomotiveCell)
 			state.piles[key] = nil
 		end
 	end
+end
 
-	local dx, dy = cell.x - station.x, cell.y - station.y
-	if Rules.canSell(state.cargo, math.sqrt(dx * dx + dy * dy), station.areaSize) then
-		state.coins += state.cargoValue
-		state.cargo = 0
-		state.cargoValue = 0
+local function sellCargo(state, locomotiveDistance)
+	local cargoDistance = locomotiveDistance - 1
+	local index = math.floor(cargoDistance)
+	local fraction = cargoDistance - index
+	local cell = trackCell(state, index)
+	local nextCell = trackCell(state, index + 1)
+	local dx = cell.x + (nextCell.x - cell.x) * fraction - station.x
+	local dy = cell.y + (nextCell.y - cell.y) * fraction - station.y
+	if not Rules.canSell(state.cargo, math.sqrt(dx * dx + dy * dy), station.areaSize) then
+		return false
 	end
+
+	state.coins += state.cargoValue
+	state.cargo = 0
+	state.cargoValue = 0
+	return true
 end
 
 local function step(player, state, dt)
@@ -288,16 +292,22 @@ local function step(player, state, dt)
 	local maximum = Rules.maxSpeed(state.purchases.Speed, #state.levels)
 	state.speed = Rules.nextSpeed(priorSpeed, maximum, state.holding, dt)
 	local distance = state.distance + (priorSpeed + state.speed) / 2 * dt
-	local firstCell = math.floor(state.distance) + 1
+	local firstSample = math.floor(state.distance * 2) + 1
 	if priorSpeed == 0 and state.speed > 0 then
-		firstCell -= 1
+		firstSample = math.floor(state.distance) * 2
 	end
-	for cell = firstCell, math.floor(distance) do
-		updateCargo(state, cell)
-		updateSaws(player, state, cell)
+	local lastSample = math.floor(distance * 2)
+	for sample = firstSample, lastSample do
+		local position = sample / 2
+		if sample % 2 == 0 then
+			updateCargo(state, position)
+			updateSaws(player, state, position)
+		end
+		sellCargo(state, position)
 	end
+	local sold = sellCargo(state, distance)
 	state.distance = distance % #state.track
-	if firstCell <= math.floor(distance) then
+	if sold or firstSample <= lastSample then
 		setEconomy(player, state)
 	end
 	if state.speed > 0 then
