@@ -49,6 +49,23 @@ if modules then
 	end
 end
 
+local rig = train:FindFirstChild("AnimatedLocomotive")
+local cutter = rig and rig:FindFirstChild("Cutter")
+local cutterOffset = cutter and cutter:IsA("Model") and train:GetPivot():ToObjectSpace(cutter:GetPivot())
+local axles = {}
+if rig then
+	for _, axle in ipairs(rig:GetChildren()) do
+		local radius = axle:GetAttribute("WheelRadius")
+		if axle:IsA("Model") and typeof(radius) == "number" and radius > 0 then
+			table.insert(axles, {
+				Model = axle,
+				Offset = train:GetPivot():ToObjectSpace(axle:GetPivot()),
+				Radius = radius,
+			})
+		end
+	end
+end
+
 local distance = 0
 local sawSpin = 0
 RunService.Heartbeat:Connect(function(deltaTime)
@@ -61,14 +78,22 @@ RunService.Heartbeat:Connect(function(deltaTime)
 		local wagonPosition, wagonDirection = TrackRoute.sample(route, distance - wagon.Offset)
 		wagon.Model:PivotTo(CFrame.lookAt(wagonPosition, wagonPosition + wagonDirection))
 	end
-	if not animateSaw then return end
+	local pivot = train:GetPivot()
+	for _, axle in ipairs(axles) do
+		local angle = -(distance / axle.Radius) % (2 * math.pi)
+		axle.Model:PivotTo(pivot * axle.Offset * CFrame.Angles(angle, 0, 0))
+	end
 	sawSpin = (sawSpin + deltaTime * (16 + speed * 0.4)) % (2 * math.pi)
+	if cutterOffset then
+		cutter:PivotTo(pivot * cutterOffset * CFrame.Angles(0, 0, sawSpin))
+		return
+	end
+	if not animateSaw then return end
 	local level = prototype:GetAttribute("SawLevel") or 1
 	local radius = 1.8 + math.clamp(level - 1, 0, 6) * 0.13
 	local color = sawColors[level] or sawColors[5]
 	blade.Size = Vector3.new(0.34, radius * 2, radius * 2)
 	blade.Color = color
-	local pivot = train:GetPivot()
 	local center = pivot * CFrame.new(0, 3.05, -7.25)
 	local spin = CFrame.Angles(0, 0, sawSpin)
 	blade.CFrame = center * spin * CFrame.Angles(math.pi / 2, 0, 0)
