@@ -2,6 +2,8 @@
 
 This repository holds the Luau gameplay source, the Blender source project, exported original FBX models, and the selected Kenney CC0 OGG clips.
 
+See the [current gameplay direction and visual references](docs/design-references/README.md) for the planned consist, mining and unloading feedback, and Studio test status.
+
 ## Prototype loop
 
 - A 3-car locomotive follows a server-owned loop through a 99-tile forest plot.
