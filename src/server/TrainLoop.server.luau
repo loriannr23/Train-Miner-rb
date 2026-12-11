@@ -32,6 +32,8 @@ local points = {
 
 local route = assert(TrackRoute.fromPoints(points))
 local wagons = {}
+-- The flatbed model places its axles at local Z = ±2.8 studs.
+local WAGON_HALF_WHEELBASE = 2.8
 local modules = prototype:FindFirstChild("TrackModules")
 if modules then
 	local modularRoute, reason = TrackRoute.fromModules(modules)
@@ -70,6 +72,18 @@ if rig then
 	end
 end
 
+local function wagonFrame(wagonDistance)
+	local center, forward = TrackRoute.sample(route, wagonDistance)
+	local frontAxle = TrackRoute.sample(route, wagonDistance + WAGON_HALF_WHEELBASE)
+	local rearAxle = TrackRoute.sample(route, wagonDistance - WAGON_HALF_WHEELBASE)
+	local chord = frontAxle - rearAxle
+	if chord.Magnitude < 0.001 then
+		return CFrame.lookAt(center, center + forward)
+	end
+	-- A rigid flatbed spans its two axle positions through the curve.
+	return CFrame.lookAt((frontAxle + rearAxle) * 0.5, frontAxle)
+end
+
 local distance = 0
 local sawSpin = 0
 RunService.Heartbeat:Connect(function(deltaTime)
@@ -79,8 +93,7 @@ RunService.Heartbeat:Connect(function(deltaTime)
 	prototype:SetAttribute("TrainLap", math.floor(distance / route.Length))
 	train:PivotTo(CFrame.lookAt(position, position + direction))
 	for _, wagon in ipairs(wagons) do
-		local wagonPosition, wagonDirection = TrackRoute.sample(route, distance - wagon.Offset)
-		wagon.Model:PivotTo(CFrame.lookAt(wagonPosition, wagonPosition + wagonDirection))
+		wagon.Model:PivotTo(wagonFrame(distance - wagon.Offset))
 	end
 	local pivot = train:GetPivot()
 	for _, axle in ipairs(axles) do
