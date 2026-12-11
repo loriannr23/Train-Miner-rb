@@ -1,7 +1,14 @@
 name: Train Miner hosted Codex
 on:
   schedule:
-    - cron: '7,22,37,52 * * * *'
+    - cron: '2-57/5 * * * *'
+  issues:
+    types: [opened, edited, labeled, unlabeled, reopened, closed]
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened, closed, ready_for_review, converted_to_draft]
+  pull_request_review:
+    types: [submitted, dismissed]
   workflow_dispatch:
     inputs:
       preflight:
@@ -14,7 +21,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   work:
-    if: github.repository == 'loriannr23/Train-Miner-rb' && github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.preflight == true) || vars.TRAIN_MINER_CODEX_ENABLED == 'true')
+    if: github.repository == 'loriannr23/Train-Miner-rb' && (github.ref == 'refs/heads/main' || (github.event_name == 'pull_request_review' && github.event.pull_request.base.ref == 'main')) && ((github.event_name == 'workflow_dispatch' && inputs.preflight == true) || vars.TRAIN_MINER_CODEX_ENABLED == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -27,12 +34,19 @@ jobs:
       matrix:
         role: [gameplay, assets]
     steps:
+      # Always execute the trusted default branch, even for PR review events.
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
       - name: Install Codex SDK
         run: npm install --prefix tools/hosted-codex --no-save --package-lock=false --ignore-scripts @openai/codex-sdk@0.175.0
       - name: Process project handoffs and one assigned issue
         env:
           TRAIN_MINER_PREFLIGHT: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight }}
+          TRAIN_MINER_GITHUB_EVENT: ${{ github.event_name }}
+          TRAIN_MINER_GITHUB_ACTION: ${{ github.event.action }}
+          TRAIN_MINER_GITHUB_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+          TRAIN_MINER_REVIEW_ID: ${{ github.event.review.id }}
           TRAIN_MINER_ROLE: ${{ matrix.role }}
           TRAIN_MINER_SLACK_CHANNEL: ${{ secrets.TRAIN_MINER_SLACK_CHANNEL }}
           TRAIN_MINER_SLACK_THREAD_TS: ${{ secrets.TRAIN_MINER_SLACK_THREAD_TS }}
