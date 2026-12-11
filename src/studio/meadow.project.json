@@ -26,6 +26,9 @@
         "AdvanceLevel": {
           "$className": "RemoteFunction"
         },
+        "PileChanged": {
+          "$className": "RemoteEvent"
+        },
         "Shared": {
           "$path": "../shared"
         }

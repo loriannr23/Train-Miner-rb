@@ -1,4 +1,4 @@
-# TrainMiner client/server contract v1.5
+# TrainMiner client/server contract v1.6
 
 The public instances are direct children of `ReplicatedStorage.TrainMiner`.
 Clients should use `WaitForChild` for the folder and its remotes.
@@ -134,3 +134,20 @@ retain the snapshot handlers, and request `TrackChanged:FireServer(LevelId)`.
 The server waits for the matching request before accepting motion on the new
 board. `TrackChanged.OnClientEvent(cells, levelId)` labels the matching track.
 Meadow clients may continue sending a request without an argument.
+
+## Field piles and cargo (contract v1.6)
+
+A destroyed or damaged resource drops cubes onto the rail cell of the saw
+wagon that hit it. `PileChanged.OnClientEvent(x, y, batches)` describes the
+whole pile on that cell. `batches` is an ordered list of `{tile, count}`,
+where `tile` is the resource's `levelLayout` id and selects its colour. An
+empty list means the pile is gone. The server sends it when cubes drop,
+when the cargo wagon picks a pile up, and when track growth moves piles off
+removed rail cells onto the closest remaining one (an empty list for the old
+cell, then the merged pile for the new one). The snapshot requested with
+`TrackChanged:FireServer` replays every pile after the tiles.
+
+`CargoTypes` is a JSON array of `{tile, count}` in pickup order, so the
+cargo stack can colour each cube. Its counts add up to `CargoCount`. It
+empties when the cargo is sold. A `tile` may be missing for cargo restored
+from a save made before v1.6; draw those cubes in a neutral colour.

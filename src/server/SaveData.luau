@@ -48,7 +48,7 @@ function SaveData.capture(state)
 		tiles_data = damaged,
 		destroyed_tiles_data = cleared,
 		resources_on_field_data = field,
-		resources_tower_data = { count = state.cargo, value = state.cargoValue },
+		resources_tower_data = { count = state.cargo, value = state.cargoValue, types = table.clone(state.cargoTypes) },
 		tnt_count = state.tntCount,
 		track = table.clone(state.track),
 	}
@@ -123,12 +123,23 @@ function SaveData.restore(state, data, size)
 		for _, batch in ipairs(pile.batches) do
 			assert(count(batch.count) > 0)
 			count(batch.price)
+			assert(batch.tile == nil or integer(batch.tile, 2, 255))
 		end
 		state.piles[pile.id] = pile.batches
 	end
 
 	state.cargo = count(data.resources_tower_data.count)
 	state.cargoValue = count(data.resources_tower_data.value)
+	local types, total = {}, 0
+	for _, entry in ipairs(data.resources_tower_data.types or {}) do
+		assert(count(entry.count) > 0 and (entry.tile == nil or integer(entry.tile, 2, 255)))
+		total += entry.count
+		table.insert(types, { tile = entry.tile, count = entry.count })
+	end
+	if total ~= state.cargo then
+		types = if state.cargo > 0 then { { count = state.cargo } } else {}
+	end
+	state.cargoTypes = types
 	state.tntCount = count(data.tnt_count)
 end
 

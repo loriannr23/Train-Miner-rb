@@ -32,6 +32,7 @@ local tileChanged = root:WaitForChild("TileChanged")
 
 local trainState = root:WaitForChild("TrainState")
 local trackChanged = root:WaitForChild("TrackChanged")
+local pileChanged = root:WaitForChild("PileChanged")
 local HttpService = game:GetService("HttpService")
 local dataStore
 if RunService:IsStudio() then
@@ -79,9 +80,11 @@ local function getWorld(id)
 		centre = { x = levelCentres[id], y = levelCentres[id] },
 		track = {},
 		empty = {},
+		tiles = {},
 	}
 	local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
 	for _, cell in ipairs(data.levelLayout) do
+		world.tiles[cell.y * width + cell.x] = cell.id
 		if cell.id == 1 then
 			table.insert(world.track, { x = cell.x, y = cell.y })
 			minX, minY = math.min(minX, cell.x), math.min(minY, cell.y)
@@ -133,9 +136,11 @@ local function newResources(state)
 	local resources = {}
 	for _, cell in ipairs(state.world.data.resourcesLayout) do
 		local option = state.world.data.levelOptions[cell.level]
-		resources[cellKey(state, cell.x, cell.y)] = {
+		local key = cellKey(state, cell.x, cell.y)
+		resources[key] = {
 			x = cell.x,
 			y = cell.y,
+			tile = state.world.tiles[key],
 			hp = option.resourceDurability,
 			option = option,
 			dropped = 0,
@@ -158,6 +163,16 @@ end
 local function setEconomy(player, state)
 	player:SetAttribute("Coins", state.coins)
 	player:SetAttribute("CargoCount", state.cargo)
+	player:SetAttribute("CargoTypes", HttpService:JSONEncode(state.cargoTypes))
+end
+
+local function sendPile(player, state, key)
+	local width = state.world.data.gridSize.x
+	local batches = {}
+	for _, batch in ipairs(state.piles[key] or {}) do
+		table.insert(batches, { tile = batch.tile, count = batch.count })
+	end
+	pileChanged:FireClient(player, key % width, key // width, batches)
 end
 
 local function upgradePrice(kind, state)
@@ -213,6 +228,9 @@ local function sendInitialSnapshot(player, state)
 		if hp ~= maxHp then
 			tileChanged:FireClient(player, cell.x, cell.y, hp, maxHp)
 		end
+	end
+	for key in pairs(state.piles) do
+		sendPile(player, state, key)
 	end
 end
 
@@ -275,6 +293,7 @@ local function newRun(index, order, tntEnabled)
 		coins = 0,
 		cargo = 0,
 		cargoValue = 0,
+		cargoTypes = {},
 		remaining = #world.data.resourcesLayout,
 		distance = 0,
 		speed = 0,
@@ -481,7 +500,8 @@ local function hitResource(player, state, resource, key, x, y, damage, dropCell)
 			pile = {}
 			state.piles[pileKey] = pile
 		end
-		table.insert(pile, { count = cubes, price = option.resourceCollectablesPrice })
+		table.insert(pile, { tile = resource.tile, count = cubes, price = option.resourceCollectablesPrice })
+		sendPile(player, state, pileKey)
 	end
 	if hp == 0 then
 		clearResource(player, state, key, resource)
@@ -514,18 +534,30 @@ local function updateSaws(player, state, locomotiveCell)
 	end
 end
 
-local function updateCargo(state, locomotiveCell)
+local function addCargoType(state, tile, count)
+	local last = state.cargoTypes[#state.cargoTypes]
+	if last and last.tile == tile then
+		last.count += count
+	else
+		table.insert(state.cargoTypes, { tile = tile, count = count })
+	end
+end
+
+local function updateCargo(player, state, locomotiveCell)
 	local cell = trackCell(state, locomotiveCell - 1)
 	local key = cellKey(state, cell.x, cell.y)
 	local pile = state.piles[key]
 	local capacity = if state.boosters.Capacity.state == "ACTIVE" then math.huge else Config.capacityValues[state.purchases.Capacity]
-	if pile then
+	if pile and state.cargo < capacity then
 		while state.cargo < capacity and #pile > 0 do
 			local batch = pile[1]
 			local pickup = math.min(batch.count, capacity - state.cargo)
 			batch.count -= pickup
 			state.cargo += pickup
 			state.cargoValue += pickup * batch.price
+			if pickup > 0 then
+				addCargoType(state, batch.tile, pickup)
+			end
 			if batch.count == 0 then
 				table.remove(pile, 1)
 			end
@@ -533,6 +565,7 @@ local function updateCargo(state, locomotiveCell)
 		if #pile == 0 then
 			state.piles[key] = nil
 		end
+		sendPile(player, state, key)
 	end
 end
 
@@ -546,6 +579,7 @@ local function sellCargo(state, locomotiveCell)
 	state.coins += state.cargoValue * multiplier
 	state.cargo = 0
 	state.cargoValue = 0
+	state.cargoTypes = {}
 	return true
 end
 
@@ -602,6 +636,25 @@ local function growTrack(player, state)
 
 	updateDocks(player, state)
 	sendTrack(player, state)
+	local width = state.world.data.gridSize.x
+	local stranded = {}
+	for key in pairs(state.piles) do
+		if not newIndex[key] then
+			table.insert(stranded, key)
+		end
+	end
+	for _, key in ipairs(stranded) do
+		local target = TrackGrowth.closest(track, key % width, key // width)
+		local targetKey = cellKey(state, target.x, target.y)
+		local pile = state.piles[targetKey] or {}
+		for _, batch in ipairs(state.piles[key]) do
+			table.insert(pile, batch)
+		end
+		state.piles[targetKey] = pile
+		state.piles[key] = nil
+		sendPile(player, state, key)
+		sendPile(player, state, targetKey)
+	end
 	return true
 end
 
@@ -687,7 +740,7 @@ local function step(player, state, dt, now)
 	end
 	local lastCell = math.floor(distance)
 	for cell = firstCell, lastCell do
-		updateCargo(state, cell)
+		updateCargo(player, state, cell)
 		updateSaws(player, state, cell)
 		sellCargo(state, cell)
 		if state.remaining == 0 then

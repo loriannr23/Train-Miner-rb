@@ -148,4 +148,15 @@ function TrackGrowth.remapDistance(oldPath, newPath, distance)
 	return bestIndex - 1
 end
 
+function TrackGrowth.closest(path, x, y)
+	local best, bestDistance = nil, math.huge
+	for _, cell in ipairs(path) do
+		local distance = (cell.x - x) ^ 2 + (cell.y - y) ^ 2
+		if distance < bestDistance then
+			best, bestDistance = cell, distance
+		end
+	end
+	return best
+end
+
 return TrackGrowth

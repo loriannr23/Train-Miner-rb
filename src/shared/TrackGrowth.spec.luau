@@ -39,4 +39,10 @@ return function()
 		cells[2 * size.x + x] = nil
 	end
 	assert(not Growth.findPath(cells, obstacles, size))
+
+	local ring = { { x = 2, y = 2 }, { x = 3, y = 2 }, { x = 3, y = 3 }, { x = 2, y = 3 } }
+	local near = Growth.closest(ring, 5, 3)
+	assert(near.x == 3 and near.y == 3)
+	near = Growth.closest(ring, 0, 0)
+	assert(near.x == 2 and near.y == 2)
 end
