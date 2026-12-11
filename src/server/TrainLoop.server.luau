@@ -51,7 +51,11 @@ end
 
 local rig = train:FindFirstChild("AnimatedLocomotive")
 local cutter = rig and rig:FindFirstChild("Cutter")
-local cutterOffset = cutter and cutter:IsA("Model") and train:GetPivot():ToObjectSpace(cutter:GetPivot())
+if cutter and not cutter:IsA("Model") then cutter = nil end
+local cutterOffset = cutter and train:GetPivot():ToObjectSpace(cutter:GetPivot())
+local cutterBaseScale = cutter and cutter:GetScale()
+local cutterDisc = cutter and cutter:FindFirstChild("CutterDisc")
+local lastCutterLevel
 local axles = {}
 if rig then
 	for _, axle in ipairs(rig:GetChildren()) do
@@ -84,14 +88,22 @@ RunService.Heartbeat:Connect(function(deltaTime)
 		axle.Model:PivotTo(pivot * axle.Offset * CFrame.Angles(angle, 0, 0))
 	end
 	sawSpin = (sawSpin + deltaTime * (16 + speed * 0.4)) % (2 * math.pi)
-	if cutterOffset then
+	local level = prototype:GetAttribute("SawLevel") or 1
+	local radius = 1.8 + math.clamp(level - 1, 0, 6) * 0.13
+	local color = sawColors[level] or sawColors[5]
+	if cutter then
+		if level ~= lastCutterLevel then
+			-- Scale around the cutter's own axle. Leave its hub and teeth colours intact.
+			cutter:ScaleTo(cutterBaseScale * radius / 1.8)
+			if cutterDisc and cutterDisc:IsA("BasePart") then
+				cutterDisc.Color = color
+			end
+			lastCutterLevel = level
+		end
 		cutter:PivotTo(pivot * cutterOffset * CFrame.Angles(0, 0, sawSpin))
 		return
 	end
 	if not animateSaw then return end
-	local level = prototype:GetAttribute("SawLevel") or 1
-	local radius = 1.8 + math.clamp(level - 1, 0, 6) * 0.13
-	local color = sawColors[level] or sawColors[5]
 	blade.Size = Vector3.new(0.34, radius * 2, radius * 2)
 	blade.Color = color
 	local center = pivot * CFrame.new(0, 3.05, -7.25)
