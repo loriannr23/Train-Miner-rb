@@ -146,6 +146,7 @@ decodeGrid(tileGrid, "-", levelLayout, "id")
 decodeGrid(resourceGrid, ".", resourcesLayout, "level")
 
 return {
+	gridSize = { x = 61, y = 61 },
 	levelLayout = levelLayout,
 	resourcesLayout = resourcesLayout,
 	tiles = {
