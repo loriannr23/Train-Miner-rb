@@ -34,8 +34,29 @@ function Rules.hit(hp, maxHp, damage, resourceType, price, alreadyDropped)
 	return remaining, math.max(0, drops), 0
 end
 
-function Rules.canSell(cargoCount, distance, areaSize)
-	return cargoCount >= 5 and distance <= 0.5 * areaSize + 2
+function Rules.inDockArea(cell, dock)
+	return math.abs(cell.x - dock.x) <= 3.5 and math.abs(cell.y - dock.y) <= 3.5
+end
+
+function Rules.canSell(cargoCount, cell, dock)
+	return cargoCount >= 5 and Rules.inDockArea(cell, dock)
+end
+
+function Rules.trackDocks(track, centre)
+	local stationY, tntX
+	for _, cell in ipairs(track) do
+		if math.abs(cell.x - centre.x) <= 1 and cell.y < centre.y
+			and (not stationY or cell.y > stationY) then
+			stationY = cell.y
+		end
+		if math.abs(cell.y - centre.y) <= 1 and cell.x < centre.x
+			and (not tntX or cell.x > tntX) then
+			tntX = cell.x
+		end
+	end
+
+	return { x = centre.x, y = if stationY then stationY + 1.5 else centre.y },
+		{ x = if tntX then tntX + 1.5 else centre.x, y = centre.y }
 end
 
 function Rules.canAddWagon(sawWagonCount, trackTiles, rewardedCount)

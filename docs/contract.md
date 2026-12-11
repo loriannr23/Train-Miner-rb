@@ -1,4 +1,4 @@
-# TrainMiner client/server contract v1.3
+# TrainMiner client/server contract v1.4
 
 The public instances are direct children of `ReplicatedStorage.TrainMiner`.
 Clients should use `WaitForChild` for the folder and its remotes.
@@ -71,7 +71,7 @@ back. `speed` is tiles per second and `serverTime` is sampled with
 `workspace:GetServerTimeNow()`. The server sends snapshots at about 10 Hz
 while moving and sends a final snapshot with zero speed when it stops.
 
-## Boosters (contract v1.3)
+## Boosters (contract v1.4)
 
 `ActivateBooster` is a RemoteFunction. Invoke it with `Damage`, `Money`,
 `Capacity`, `ExtraWagons`, or `TNT`. It returns true when the action
@@ -85,7 +85,19 @@ seconds, or 180 seconds for TNT. Timed effects and cooldowns last 120
 seconds. ExtraWagons grants permanent rewarded wagons and enters cooldown
 immediately.
 
-While the TNT offer is visible, place the building at Meadow grid position
-`(29.5, 23.5)`. Stopping within 3.5 tiles on each axis grants two charges.
-Read the `TNTCount` player attribute and invoke `ActivateBooster("TNT")`
-to spend a charge. Tile removals use the existing `TileChanged` event.
+Eligible boosters start in a 120-second cooldown. An ineligible booster
+stays locked until it qualifies and then starts its first cooldown.
+
+## Track-relative buildings
+
+The server publishes `StationX`, `StationY`, `TNTBuildingX`, and
+`TNTBuildingY` on the player at join and after each accepted track update.
+The coordinates are in grid units and may be fractional. The initial
+Meadow positions are `(30, 28.5)` for the station and `(27.5, 30)` for the
+TNT building. Show the TNT building while its state is `OFFER`.
+
+Selling and TNT collection use a square area: the cargo wagon's cell for
+selling and the stopped locomotive's cell for TNT must be within 3.5 tiles
+of the building on both axes. Stopping in range during the TNT offer grants
+two charges. Read `TNTCount` and invoke `ActivateBooster("TNT")` to spend a
+charge. Tile removals use `TileChanged`.

@@ -24,8 +24,19 @@ return function()
 	hp, drops, coins = Rules.hit(1, 1, 1, 2, 0, 0)
 	assert(hp == 0 and drops == 0 and coins == 0)
 
-	assert(Rules.canSell(5, 5, 6) and not Rules.canSell(4, 5, 6))
-	assert(not Rules.canSell(5, 5.01, 6))
+	local station, tnt = Rules.trackDocks({
+		{ x = 30, y = 27 },
+		{ x = 27, y = 29 },
+		{ x = 26, y = 30 },
+		{ x = 32, y = 29 },
+	}, { x = 30, y = 30 })
+	assert(station.x == 30 and station.y == 28.5)
+	assert(tnt.x == 28.5 and tnt.y == 30)
+	local nextStation, nextTnt = Rules.trackDocks({ { x = 29, y = 24 }, { x = 25, y = 30 } }, { x = 30, y = 30 })
+	assert(nextStation.y == 25.5 and nextTnt.x == 26.5)
+	assert(Rules.canSell(5, { x = 33.5, y = 32 }, station))
+	assert(not Rules.canSell(4, { x = 33.5, y = 32 }, station))
+	assert(not Rules.canSell(5, { x = 33.51, y = 32 }, station))
 	assert(Rules.canAddWagon(10, 28) and not Rules.canAddWagon(11, 28))
 	assert(not Rules.canAddWagon(8, 10))
 	assert(Rules.addWagonStep(5) == 32 and Rules.addWagonStep(6) == 33)
