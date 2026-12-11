@@ -26,7 +26,7 @@ return function()
 
 	assert(Rules.canSell(5, 5, 6) and not Rules.canSell(4, 5, 6))
 	assert(not Rules.canSell(5, 5.01, 6))
-	assert(Rules.canAddWagon(11, 28) and not Rules.canAddWagon(12, 28))
+	assert(Rules.canAddWagon(10, 28) and not Rules.canAddWagon(11, 28))
 	assert(not Rules.canAddWagon(8, 10))
 	assert(Rules.addWagonStep(5) == 32 and Rules.addWagonStep(6) == 33)
 	assert(Rules.firstMergePair({ 19, 19, 2, 2, 1, 1 }) == 3)

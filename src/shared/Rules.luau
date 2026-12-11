@@ -39,8 +39,7 @@ function Rules.canSell(cargoCount, distance, areaSize)
 end
 
 function Rules.canAddWagon(sawWagonCount, trackTiles)
-	-- The free starting wagon is separate from the 11 bought wagons.
-	return sawWagonCount < math.min(12, math.floor(0.8 * trackTiles))
+	return sawWagonCount < math.min(11, math.floor(0.8 * trackTiles))
 end
 
 function Rules.addWagonStep(level)
