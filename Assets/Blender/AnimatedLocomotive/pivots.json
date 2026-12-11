@@ -1,0 +1,56 @@
+{
+  "LocomotiveBody": {
+    "pivot": [
+      0,
+      0,
+      0
+    ],
+    "forward": [
+      0,
+      -1,
+      0
+    ],
+    "up": [
+      0,
+      0,
+      1
+    ]
+  },
+  "WheelAxleLeft": {
+    "pivot": [
+      -2.05,
+      0,
+      0.92
+    ],
+    "rotationAxis": [
+      1,
+      0,
+      0
+    ]
+  },
+  "WheelAxleRight": {
+    "pivot": [
+      2.05,
+      0,
+      0.92
+    ],
+    "rotationAxis": [
+      1,
+      0,
+      0
+    ]
+  },
+  "SawBlade": {
+    "pivot": [
+      0,
+      -6.23,
+      2.82
+    ],
+    "rotationAxis": [
+      0,
+      1,
+      0
+    ]
+  },
+  "units": "Blender coordinates matching current Train Miner asset scale"
+}
