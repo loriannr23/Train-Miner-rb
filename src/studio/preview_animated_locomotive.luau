@@ -78,6 +78,7 @@ for _, part in ipairs(sawSource:GetDescendants()) do
 	if part:IsA("MeshPart") then
 		local copy = part:Clone()
 		copy.CFrame = cutterWorld * sourceFrame:ToObjectSpace(part.CFrame)
+		if part == disc then copy.Name = "CutterDisc" end
 		anchor(copy)
 		copy.Parent = cutter
 	end
