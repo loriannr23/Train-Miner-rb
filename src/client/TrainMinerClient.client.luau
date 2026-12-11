@@ -350,6 +350,8 @@ end
 closeInventory.Activated:Connect(function() playSound("UI_Click") end)
 cameraButton.Activated:Connect(function() playSound("UI_Click") end)
 
+if desktopHud then desktopHud.Cargo.Parent.Amount.Visible = false end
+
 local latestState
 local selectedBuilding
 local function updateBuildingCard()
@@ -461,9 +463,12 @@ stateUpdate.OnClientEvent:Connect(function(state, message)
 	if desktopHud then
 		desktopHud.Location.Text = ("Pine Junction · Lv. %d"):format(state.Level)
 		desktopHud.Coins.Text = ("%d Münzen · %d Bretter"):format(state.Coins, state.Planks or 0)
-		desktopHud.Cargo.Text = tostring(state.Cargo)
+		local capacity = state.CargoCapacity
+		local hasCapacity = typeof(capacity) == "number" and capacity > 0
+		desktopHud.Cargo.Text = hasCapacity and ("%d/%d"):format(state.Cargo, capacity) or tostring(state.Cargo)
+		desktopHud.Cargo.Parent.Amount.Visible = hasCapacity
 		desktopHud.SetXP(state.XP, state.Level * 80)
-		desktopHud.SetCargo(state.Cargo, state.CargoCapacity or 0)
+		if hasCapacity then desktopHud.SetCargo(state.Cargo, capacity) end
 		updateBuildingCard()
 	end
 	stats.Text = ("🪙 %d      ⭐ LEVEL %d · %d/%d XP"):format(state.Coins, state.Level, state.XP, state.Level * 80)
