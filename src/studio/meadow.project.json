@@ -5,6 +5,27 @@
     "ReplicatedStorage": {
       "TrainMiner": {
         "$className": "Folder",
+        "Drive": {
+          "$className": "RemoteEvent"
+        },
+        "BuyUpgrade": {
+          "$className": "RemoteFunction"
+        },
+        "TileChanged": {
+          "$className": "RemoteEvent"
+        },
+        "TrainState": {
+          "$className": "RemoteEvent"
+        },
+        "TrackChanged": {
+          "$className": "RemoteEvent"
+        },
+        "ActivateBooster": {
+          "$className": "RemoteFunction"
+        },
+        "AdvanceLevel": {
+          "$className": "RemoteFunction"
+        },
         "Shared": {
           "$path": "../shared"
         }
@@ -13,9 +34,26 @@
     "ServerStorage": {
       "MeadowTools": {
         "$className": "Folder",
-        "BuildMeadow": { "$path": "BuildMeadow.luau" },
-        "MeadowLayout": { "$path": "MeadowLayout.luau" },
-        "PrepareMeadowTemplates": { "$path": "PrepareMeadowTemplates.luau" }
+        "BuildMeadow": {
+          "$path": "BuildMeadow.luau"
+        },
+        "MeadowLayout": {
+          "$path": "MeadowLayout.luau"
+        },
+        "PrepareMeadowTemplates": {
+          "$path": "PrepareMeadowTemplates.luau"
+        },
+        "PrepareTrainTemplates": {
+          "$path": "PrepareTrainTemplates.luau"
+        }
+      }
+    },
+    "ServerScriptService": {
+      "$path": "../server"
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "$path": "../client"
       }
     }
   }

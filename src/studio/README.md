@@ -17,3 +17,18 @@ workspace.CurrentCamera.CFrame = CFrame.lookAt(target + Vector3.new(52, 145, 55)
 ```
 
 The GLB contains the meshes used in this preview, including the three tree palette variants. The source FBXs and palettes are in `Assets/`. The preview reads the canonical Meadow map via Rojo. Set a wider camera distance to see the whole board.
+
+## Test the train and resource stages
+
+After building the board in Edit mode, import `Assets/MeadowTrainTemplates.glb` with **Upload to Roblox** disabled. Keep the imported model named `Scene` and run:
+
+```lua
+local scene = workspace.Scene
+local templates = require(game.ServerStorage.MeadowTools.PrepareTrainTemplates)(scene)
+templates.Parent = game.ReplicatedStorage
+scene.Parent = game.ServerStorage
+```
+
+Start Play and hold Space or the mouse on the board. The server's snapshots drive the train, and resource updates swap or clear the affected meshes. The map button still opens the fixed overview.
+
+If the FBXs change, regenerate the local train bundle with Blender in background mode using `--python src/studio/export_meadow_train.py`.
