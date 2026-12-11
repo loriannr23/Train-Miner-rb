@@ -176,18 +176,19 @@ for kind in pairs(cards) do
 end
 refresh()
 
-local camera = workspace.CurrentCamera
--- TODO TM-5: use the locomotive position as the camera focus.
-local focus = Vector3.new(236, 0, 244)
+local meadowFocus = Vector3.new(236, 0, 244)
 local overview = false
 
 local function updateCamera()
-	camera = workspace.CurrentCamera
+	local camera = workspace.CurrentCamera
 	if not camera then return end
 	local train = workspace:FindFirstChild("MeadowTrain")
 	local locomotive = train and train:FindFirstChild("Locomotive")
 	local focus = if not overview and locomotive then locomotive:GetPivot().Position else meadowFocus
-	local offset = if overview then Vector3.new(430, 1090, 430) else Vector3.new(42, 142, 45)
+	local aspect = camera.ViewportSize.X / math.max(camera.ViewportSize.Y, 1)
+	local distance = 64 / (math.tan(math.rad(17)) * math.max(aspect, 1))
+	local direction = Vector3.new(42, 142, 45).Unit
+	local offset = if overview then Vector3.new(430, 1090, 430) else direction * distance
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = 34
 	camera.CFrame = CFrame.lookAt(focus + offset, focus)

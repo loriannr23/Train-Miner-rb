@@ -59,13 +59,13 @@ return function(scene)
 		return model
 	end
 
-	vehicle("Locomotive", 7, function(name)
+	vehicle("Locomotive", 7.2, function(name)
 		return name == "Train_B_Color" or name == "Charcter5" or name:match("^joint_") or name:match("^Coupling_rod_")
 	end, -math.pi / 2)
-	local cargo = vehicle("CargoWagon", 6.5, function(name) return name == "Cargo_B_Color" end)
+	local cargo = vehicle("CargoWagon", 7.2, function(name) return name == "Cargo_B_Color" end)
 	color(cargo, "864821")
 
-	local wagon = vehicle("SawWagon", 6.5, function(name)
+	local wagon = vehicle("SawWagon", 7.2, function(name)
 		return name:match("^Saw_B_Color_2") or name:match("^connection") or name == "Saw"
 	end)
 	for _, part in ipairs(wagon:GetChildren()) do

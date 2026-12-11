@@ -32,17 +32,18 @@ local function addKerb(model, cell)
 		kerb.Name = "OuterKerb"
 		kerb.Size = size
 		kerb.Position = Vector3.new(x, 0.25, z) + offset
-		kerb.Color = Color3.fromHex("EBD995")
+		kerb.Color = Color3.fromHex("E9E9E5")
 		kerb.Material = Enum.Material.SmoothPlastic
 		kerb.Anchored = true
+		kerb.CastShadow = false
 		kerb.Parent = model
 	end
-	local half = TILE_SIZE / 2 - 0.16
+	local half = TILE_SIZE / 2 - 0.24
 	if cell.x == 26 or cell.x == 33 then
-		edge(Vector3.new(0.32, 0.5, TILE_SIZE), Vector3.new(if cell.x == 26 then -half else half, 0, 0))
+		edge(Vector3.new(0.48, 0.5, TILE_SIZE), Vector3.new(if cell.x == 26 then -half else half, 0, 0))
 	end
 	if cell.y == 27 or cell.y == 34 then
-		edge(Vector3.new(TILE_SIZE, 0.5, 0.32), Vector3.new(0, 0, if cell.y == 27 then -half else half))
+		edge(Vector3.new(TILE_SIZE, 0.5, 0.48), Vector3.new(0, 0, if cell.y == 27 then -half else half))
 	end
 end
 
