@@ -7,6 +7,7 @@ local shared = root:WaitForChild("Shared")
 local Config = require(shared.Config)
 local Rules = require(shared.Rules)
 local Meadow = require(shared.Levels.Meadow)
+local TrackGrowth = require(shared.TrackGrowth)
 
 local drive = root:WaitForChild("Drive")
 local buyUpgrade = root:WaitForChild("BuyUpgrade")
@@ -56,12 +57,41 @@ local function meadowTrack()
 end
 
 local initialTrack = meadowTrack()
+local emptyCells = {}
+for _, cell in ipairs(Meadow.levelLayout) do
+	if cell.id == 0 then
+		emptyCells[cellKey(cell.x, cell.y)] = true
+	end
+end
+
+local function indexTrack(track)
+	local indexed = {}
+	for index, cell in ipairs(track) do
+		indexed[cellKey(cell.x, cell.y)] = index
+	end
+	return indexed
+end
+
+local function touchesTrack(state, x, y)
+	for dy = -1, 1 do
+		for dx = -1, 1 do
+			local column, row = x + dx, y + dy
+			if column >= 0 and column < Meadow.gridSize.x and row >= 0 and row < Meadow.gridSize.y
+				and state.trackIndex[cellKey(column, row)] then
+				return true
+			end
+		end
+	end
+	return false
+end
 
 local function newResources()
 	local resources = {}
 	for _, cell in ipairs(Meadow.resourcesLayout) do
 		local option = Meadow.levelOptions[cell.level]
 		resources[cellKey(cell.x, cell.y)] = {
+			x = cell.x,
+			y = cell.y,
 			hp = option.resourceDurability,
 			option = option,
 			dropped = 0,
@@ -117,6 +147,9 @@ local function join(player)
 
 	local state = {
 		track = initialTrack,
+		trackIndex = indexTrack(initialTrack),
+		cleared = {},
+		trackDirty = false,
 		resources = newResources(),
 		piles = {},
 		levels = {},
@@ -199,6 +232,15 @@ local function trackCell(state, distance)
 	return state.track[distance % #state.track + 1]
 end
 
+local function clearResource(player, state, key, resource)
+	state.resources[key] = nil
+	state.cleared[key] = { x = resource.x, y = resource.y }
+	state.remaining -= 1
+	if state.remaining == 0 then
+		player:SetAttribute("LevelComplete", true)
+	end
+end
+
 local function hitResource(player, state, resource, key, x, y, damage, dropCell)
 	local option = resource.option
 	local previous = resource.hp
@@ -217,9 +259,8 @@ local function hitResource(player, state, resource, key, x, y, damage, dropCell)
 		table.insert(pile, { count = cubes, price = option.resourceCollectablesPrice })
 	end
 	if hp == 0 then
-		state.resources[key] = nil
-		state.remaining -= 1
-		player:SetAttribute("LevelComplete", state.remaining == 0)
+		clearResource(player, state, key, resource)
+		state.trackDirty = state.trackDirty or touchesTrack(state, x, y)
 	end
 	tileChanged:FireClient(player, x, y, hp, option.resourceDurability)
 end
@@ -287,6 +328,58 @@ local function sellCargo(state, locomotiveDistance)
 	return true
 end
 
+local function growTrack(player, state)
+	state.trackDirty = false
+	local open = table.clone(state.cleared)
+	local obstacles = table.clone(emptyCells)
+	for _, cell in ipairs(state.track) do
+		open[cellKey(cell.x, cell.y)] = cell
+	end
+	for key in pairs(state.resources) do
+		obstacles[key] = true
+	end
+
+	local track = TrackGrowth.findPath(open, obstacles, Meadow.gridSize)
+	if not track or #state.levels > math.min(11, math.floor(0.8 * #track)) then
+		return false
+	end
+	local newIndex = indexTrack(track)
+	if #track == #state.track then
+		local start = newIndex[cellKey(state.track[1].x, state.track[1].y)]
+		if start then
+			local same = true
+			for index, cell in ipairs(state.track) do
+				local nextCell = track[(start + index - 2) % #track + 1]
+				if cell.x ~= nextCell.x or cell.y ~= nextCell.y then
+					same = false
+					break
+				end
+			end
+			if same then
+				return false
+			end
+		end
+	end
+
+	state.distance = TrackGrowth.remapDistance(state.track, track, state.distance)
+	state.track = track
+	state.trackIndex = newIndex
+	state.snapshotElapsed = 0
+	state.cleared = open
+	for key in pairs(newIndex) do
+		state.cleared[key] = nil
+	end
+	for key, resource in pairs(state.resources) do
+		if TrackGrowth.contains(track, resource.x, resource.y) then
+			clearResource(player, state, key, resource)
+			tileChanged:FireClient(player, resource.x, resource.y, 0, resource.option.resourceDurability)
+		end
+	end
+
+	sendTrack(player, state)
+	return true
+end
+
 local function step(player, state, dt)
 	local priorSpeed = state.speed
 	local maximum = Rules.maxSpeed(state.purchases.Speed, #state.levels)
@@ -312,6 +405,9 @@ local function step(player, state, dt)
 	end
 	if state.speed > 0 then
 		state.snapshotElapsed += dt
+	end
+	if state.trackDirty and growTrack(player, state) then
+		return
 	end
 	if state.snapshotElapsed >= snapshotInterval or (priorSpeed > 0 and state.speed == 0) then
 		state.snapshotElapsed = 0
