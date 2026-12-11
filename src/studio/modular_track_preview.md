@@ -7,4 +7,8 @@ Use a separate copy of Train-Miner.rbxl. Synchronize this PR with Rojo so TrainL
 3. Check the first straight directly in front of the depot. Examine a straight-to-curve seam and a curve-to-curve seam. Check that TrackIn and TrackOut line up and that there are seven interior attachments per curve.
 4. In Play, watch both wagons through a complete turn. Note if their wheels drift from the rails or their buffers separate visibly. Confirm that Harvest and Sale still work with the new route. A valid route should not emit a starter-route fallback warning.
 
-The builder-generated saw animation is optional for this preview. The new locomotive rig in PR #6 needs a separate Studio import and animation pass.
+## Optional animated locomotive
+
+Import the four FBX files from PR #6 into Workspace with the original names and separate meshes. Verify local forward is -Z, all imports use the same scale, the body pivot is at its model origin, and wheel 1 to wheel 3 spans 4.95 studs. Then run `preview_animated_locomotive.luau` in edit mode. It pairs each wheel and hub around its axle, mounts the cutter, and hides the old locomotive and saw in the preview copy. This can be done before or after building the modular track, before pressing Play.
+
+In Play, check that all six wheel/hub pairs turn together without wobble, turn faster as the train speeds up, and that the complete cutter spins about its own centre. Check model height and wheel contact through a curve. The import and playtest are pending. The imported cutter keeps its original size and materials across saw tiers in this preview.
