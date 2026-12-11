@@ -1,4 +1,5 @@
 local TrackGrowth = {}
+local maxTraceSteps = 20000
 
 local up = { x = 0, y = -1 }
 local left = { x = -1, y = 0 }
@@ -82,7 +83,10 @@ function TrackGrowth.findPath(openCells, obstacles, size)
 
 	local stack = { frame(startId) }
 	local visited = { [startId] = true }
-	while #stack > 0 do
+	for _ = 1, maxTraceSteps do
+		if #stack == 0 then
+			return nil
+		end
 		local current = stack[#stack]
 		local direction = current.directions[current.nextDirection]
 		if not direction then
