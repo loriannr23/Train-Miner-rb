@@ -1,0 +1,22 @@
+{
+  "name": "MeadowStudio",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "TrainMiner": {
+        "$className": "Folder",
+        "Shared": {
+          "$path": "../shared"
+        }
+      }
+    },
+    "ServerStorage": {
+      "MeadowTools": {
+        "$className": "Folder",
+        "BuildMeadow": { "$path": "BuildMeadow.luau" },
+        "MeadowLayout": { "$path": "MeadowLayout.luau" },
+        "PrepareMeadowTemplates": { "$path": "PrepareMeadowTemplates.luau" }
+      }
+    }
+  }
+}
