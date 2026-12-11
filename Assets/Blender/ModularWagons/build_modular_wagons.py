@@ -120,6 +120,7 @@ empty("CouplerIn",(0,-4.3,1.02),chassis)
 empty("CouplerOut",(0,4.3,1.02),chassis)
 empty("PayloadMount",(0,0,1.75),chassis)
 empty("RotorMount",(1.68,-.72,1.48),saddle)
+empty("HarvestPoint",(1.68,-.72,-1.75),saddle)
 
 # Show the cargo and cutter assemblies together in the editable source.
 preview = collection("Assembled cargo preview")
@@ -147,7 +148,7 @@ meta = {
     },
     "payloads": {
         "CargoPod": {"mount": "PayloadMount"},
-        "SawWagonMount": {"mount": "PayloadMount", "RotorMount": [1.68,1.48,-.72]},
+        "SawWagonMount": {"mount": "PayloadMount", "RotorMount": [1.68,1.48,-.72], "HarvestPoint": [1.68,-1.75,-.72]},
         "SawWagonRotor": {"mount": "RotorMount", "rotationAxis": [1,0,0]},
     },
 }
