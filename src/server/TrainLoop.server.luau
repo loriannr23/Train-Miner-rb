@@ -4,6 +4,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TrackRoute = require(ReplicatedStorage:WaitForChild("TrainMiner"):WaitForChild("Shared"):WaitForChild("TrackRoute"))
 local prototype = workspace:WaitForChild("TrainMinerPrototype")
 local train = prototype:WaitForChild("Train")
+local sawWagon = train:FindFirstChild("SawWagon")
+local sawRotor = sawWagon and sawWagon:FindFirstChild("SawWagonRotor")
+local rotorMount = sawRotor and sawWagon:GetPivot():ToObjectSpace(sawRotor:GetPivot())
+local rotorAxis = sawRotor and sawRotor:GetAttribute("SpinAxis")
+local rotorScale = sawRotor and sawRotor:GetScale()
+local lastRotorLevel
+local harvestOffset = sawWagon and sawWagon:GetAttribute("RouteOffset") or 0
 -- Older scene snapshots can run without the separately imported saw mount.
 local sawModule = train:FindFirstChild("SawModule")
 local blade = sawModule and sawModule:FindFirstChild("SawBlade")
@@ -39,15 +46,20 @@ if modules then
 	local modularRoute, reason = TrackRoute.fromModules(modules)
 	if modularRoute then
 		route = modularRoute
-		local trainPivot = train:GetPivot()
-		for _, child in ipairs(train:GetChildren()) do
-			if child:IsA("Model") and child.Name:match("^WoodWagon_%d+$") then
-				local offset = trainPivot:PointToObjectSpace(child:GetPivot().Position).Z
-				table.insert(wagons, { Model = child, Offset = offset })
-			end
-		end
+
 	else
 		warn("Train Miner track modules: " .. reason .. ". Using the starter route.")
+	end
+end
+
+for _, child in ipairs(train:GetChildren()) do
+	if not child:IsA("Model") then continue end
+	local offset = child:GetAttribute("RouteOffset")
+	if typeof(offset) == "number" then
+		table.insert(wagons, { Model = child, Offset = offset, HalfWheelbase = child:GetAttribute("HalfWheelbase") or WAGON_HALF_WHEELBASE })
+	elseif modules and not sawWagon and child.Name:match("^WoodWagon_%d+$") then
+		local legacyOffset = train:GetPivot():PointToObjectSpace(child:GetPivot().Position).Z
+		table.insert(wagons, { Model = child, Offset = legacyOffset, HalfWheelbase = WAGON_HALF_WHEELBASE })
 	end
 end
 
@@ -72,10 +84,10 @@ if rig then
 	end
 end
 
-local function wagonFrame(wagonDistance)
+local function wagonFrame(wagonDistance, halfWheelbase)
 	local center, forward = TrackRoute.sample(route, wagonDistance)
-	local frontAxle = TrackRoute.sample(route, wagonDistance + WAGON_HALF_WHEELBASE)
-	local rearAxle = TrackRoute.sample(route, wagonDistance - WAGON_HALF_WHEELBASE)
+	local frontAxle = TrackRoute.sample(route, wagonDistance + halfWheelbase)
+	local rearAxle = TrackRoute.sample(route, wagonDistance - halfWheelbase)
 	local chord = frontAxle - rearAxle
 	if chord.Magnitude < 0.001 then
 		return CFrame.lookAt(center, center + forward)
@@ -91,9 +103,12 @@ RunService.Heartbeat:Connect(function(deltaTime)
 	distance += speed * deltaTime
 	local position, direction = TrackRoute.sample(route, distance)
 	prototype:SetAttribute("TrainLap", math.floor(distance / route.Length))
+	if sawWagon then
+		prototype:SetAttribute("HarvestLap", math.floor((distance - harvestOffset) / route.Length))
+	end
 	train:PivotTo(CFrame.lookAt(position, position + direction))
 	for _, wagon in ipairs(wagons) do
-		wagon.Model:PivotTo(wagonFrame(distance - wagon.Offset))
+		wagon.Model:PivotTo(wagonFrame(distance - wagon.Offset, wagon.HalfWheelbase))
 	end
 	local pivot = train:GetPivot()
 	for _, axle in ipairs(axles) do
@@ -104,6 +119,16 @@ RunService.Heartbeat:Connect(function(deltaTime)
 	local level = prototype:GetAttribute("SawLevel") or 1
 	local radius = 1.8 + math.clamp(level - 1, 0, 6) * 0.13
 	local color = sawColors[level] or sawColors[5]
+	if sawWagon then
+		if sawRotor and typeof(rotorAxis) == "Vector3" then
+			if level ~= lastRotorLevel then
+				sawRotor:ScaleTo(rotorScale * radius / 1.8)
+				lastRotorLevel = level
+			end
+			sawRotor:PivotTo(sawWagon:GetPivot() * rotorMount * CFrame.fromAxisAngle(rotorAxis, sawSpin))
+		end
+		return
+	end
 	if cutter then
 		if level ~= lastCutterLevel then
 			-- Scale around the cutter's own axle. Leave its hub and teeth colours intact.
