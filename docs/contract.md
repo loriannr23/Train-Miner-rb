@@ -101,3 +101,10 @@ selling and the stopped locomotive's cell for TNT must be within 3.5 tiles
 of the building on both axes. Stopping in range during the TNT offer grants
 two charges. Read `TNTCount` and invoke `ActivateBooster("TNT")` to spend a
 charge. Tile removals use `TileChanged`.
+
+## Meadow saves
+
+The server loads Meadow progress before publishing the player attributes.
+Connect `TileChanged` along with `TrackChanged` and `TrainState` before
+requesting the initial snapshot. The snapshot replays damaged and depleted
+resource cells. Boosters start with fresh timers.
