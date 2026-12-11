@@ -20,7 +20,7 @@ gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = false
 gui.Parent = player:WaitForChild("PlayerGui")
 
-local desktop = not UserInputService.TouchEnabled
+local desktop = not UserInputService.TouchEnabled or UserInputService.KeyboardEnabled
 local desktopHud = desktop and DesktopHud.create(gui, {
 	Panel = script:GetAttribute("DesktopPanelImage"),
 	Action = script:GetAttribute("DesktopActionImage"),
@@ -79,7 +79,7 @@ toast.TextColor3 = palette.White
 toast.Font = Enum.Font.GothamBold
 toast.TextSize = 17
 toast.Visible = false
-toast.ZIndex = 3
+toast.ZIndex = 10
 toast.Parent = gui
 round(toast, 13)
 
@@ -152,6 +152,8 @@ inventory.BackgroundColor3 = palette.Ink
 inventory.Visible = false
 inventory.Parent = gui
 round(inventory, 18)
+-- Place this panel above the desktop navigation and building card.
+inventory.ZIndex = 4
 
 local inventoryLimit = Instance.new("UISizeConstraint")
 inventoryLimit.MaxSize = Vector2.new(680, 525)
@@ -215,6 +217,10 @@ inventoryRoll.Size = UDim2.new(0.5, -15, 0, 39)
 local autoMerge = button(inventory, "AutoMerge", "Auto-Merge", palette.Sky, 0, function() request:FireServer("Merge") end)
 autoMerge.Position = UDim2.new(0.5, 3, 1, -47)
 autoMerge.Size = UDim2.new(0.5, -15, 0, 39)
+
+for _, item in ipairs(inventory:GetDescendants()) do
+	if item:IsA("GuiObject") then item.ZIndex += 4 end
+end
 
 local disabledColor = Color3.fromRGB(166, 181, 187)
 local function setAction(buttonInstance, enabled, color)
