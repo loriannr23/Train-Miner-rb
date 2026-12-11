@@ -516,6 +516,8 @@ end)
 request:FireServer("Sync")
 
 UserInputService.InputBegan:Connect(function(input, processed)
-	if not processed and input.KeyCode == Enum.KeyCode.C then cycleCamera()
-		playSound("UI_Click") end
+	if not processed and input.KeyCode == Enum.KeyCode.C then
+		cycleCamera()
+		playSound("UI_Click")
+	end
 end)
