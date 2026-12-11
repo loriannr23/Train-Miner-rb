@@ -101,11 +101,11 @@ local function onRequest(player, action, value)
 	if action == "Sync" then
 		sendState(player)
 	elseif action == "Roll" then
-		if profile.Coins < Config.RollCost then sendState(player, "Dir fehlen Münzen für einen Sägen-Roll."); return end
+		if profile.Coins < Config.RollCost then sendState(player, "Not enough coins to roll a saw."); return end
 		profile.Coins -= Config.RollCost
 		local level = chooseSaw(profile)
 		profile.Saws[level] = (profile.Saws[level] or 0) + 1
-		sendState(player, ("Säge Level %d gezogen!"):format(level))
+		sendState(player, ("You rolled a tier %d saw!"):format(level))
 	elseif action == "Merge" then
 		local level = value
 		if level == nil then
@@ -118,24 +118,24 @@ local function onRequest(player, action, value)
 			end
 		end
 		if type(level) ~= "number" or level % 1 ~= 0 or not Config.Saws[level] then
-			sendState(player, "Du brauchst zwei gleiche, freigeschaltete Sägen.")
+			sendState(player, "You need two matching, unlocked saws.")
 			return
 		end
 		local nextSaw = Config.Saws[level + 1]
 		if not nextSaw then
-			sendState(player, "Diese Säge hat bereits die höchste Stufe.")
+			sendState(player, "This saw is already at the highest tier.")
 			return
 		end
 		if profile.Level < Config.Saws[level].UnlockLevel then
-			sendState(player, "Diese Säge ist noch gesperrt.")
+			sendState(player, "This saw is locked.")
 			return
 		end
 		if profile.Level < nextSaw.UnlockLevel then
-			sendState(player, ("Merge ab Spielerlevel %d."):format(nextSaw.UnlockLevel))
+			sendState(player, ("Merge unlocks at player level %d."):format(nextSaw.UnlockLevel))
 			return
 		end
 		if (profile.Saws[level] or 0) < 2 then
-			sendState(player, "Du brauchst zwei Sägen dieser Stufe.")
+			sendState(player, "You need two saws of this tier.")
 			return
 		end
 
@@ -143,18 +143,18 @@ local function onRequest(player, action, value)
 		profile.Saws[level + 1] = (profile.Saws[level + 1] or 0) + 1
 		profile.EquippedSaw = level + 1
 		prototype:SetAttribute("SawLevel", profile.EquippedSaw)
-		sendState(player, ("Zwei Sägen wurden zu Level %d gemergt!"):format(level + 1))
+		sendState(player, ("Merged two saws into tier %d!"):format(level + 1))
 	elseif action == "Equip" then
 		local level = value
 		if type(level) ~= "number" or level % 1 ~= 0 then return end
 		local saw = Config.Saws[level]
 		if not saw or profile.Level < saw.UnlockLevel or (profile.Saws[level] or 0) < 1 then
-			sendState(player, "Diese Säge ist nicht verfügbar.")
+			sendState(player, "This saw is unavailable.")
 			return
 		end
 		profile.EquippedSaw = level
 		prototype:SetAttribute("SawLevel", level)
-		sendState(player, ("Säge Level %d ausgerüstet."):format(level))
+		sendState(player, ("Equipped tier %d saw."):format(level))
 	elseif action == "EquipBest" then
 		local bestLevel = profile.EquippedSaw
 		for level, count in pairs(profile.Saws) do
@@ -164,21 +164,21 @@ local function onRequest(player, action, value)
 		end
 		profile.EquippedSaw = bestLevel
 		prototype:SetAttribute("SawLevel", bestLevel)
-		sendState(player, ("Säge Level %d ausgerüstet."):format(bestLevel))
+		sendState(player, ("Equipped tier %d saw."):format(bestLevel))
 	elseif action == "Build" then
 		local building
 		for _, data in ipairs(Config.Buildings) do if data.Id == value then building = data; break end end
 		if not building or profile.Buildings[building.Id] then return end
-		if profile.Level < building.UnlockLevel then sendState(player, "Dieses Gebäude wird mit einem höheren Level freigeschaltet."); return end
-		if profile.Coins < building.Cost then sendState(player, "Dir fehlen Münzen für dieses Gebäude."); return end
-		if profile.Planks < (building.MaterialCost or 0) then sendState(player, ("Dir fehlen %d Bretter."):format((building.MaterialCost or 0) - profile.Planks)); return end
-		if not assets:FindFirstChild(building.Id) then sendState(player, "Das Gebäudemodell fehlt noch im Asset-Ordner."); return end
+		if profile.Level < building.UnlockLevel then sendState(player, "This building requires a higher level."); return end
+		if profile.Coins < building.Cost then sendState(player, "Not enough coins to build this."); return end
+		if profile.Planks < (building.MaterialCost or 0) then sendState(player, ("You need %d more planks."):format((building.MaterialCost or 0) - profile.Planks)); return end
+		if not assets:FindFirstChild(building.Id) then sendState(player, "The building model is missing."); return end
 		profile.Coins -= building.Cost
 		profile.Planks -= (building.MaterialCost or 0)
 		profile.Buildings[building.Id] = true
 		placeBuilding(building)
 		prototype:SetAttribute("TrainSpeed", Config.TrainSpeed * (profile.Buildings.TownGym and 1.15 or 1))
-		sendState(player, building.Label .. " gebaut! " .. building.Bonus)
+		sendState(player, building.Label .. " built! " .. building.Bonus)
 	end
 end
 request.OnServerEvent:Connect(onRequest)
@@ -267,34 +267,37 @@ local function sellCargo()
 			payout = math.floor(payout * (profile.Buildings.TownBank and 1.20 or 1))
 			profile.Coins += payout
 			addXp(player, math.max(4, math.floor(payout / 5)))
-			local message = ("Ladung verkauft: +%d Münzen"):format(payout)
-			if planksMade > 0 then message ..= (" · Sägewerk: +%d Bretter"):format(planksMade) end
+			local message = ("Cargo sold: +%d coins"):format(payout)
+			if planksMade > 0 then message ..= (" · Sawmill: +%d planks"):format(planksMade) end
 			sendState(player, message)
 		end
 	end
 end
 
-local lastSale = 0
+local sawWagon = train:FindFirstChild("SawWagon")
+local harvestPoint = sawWagon and sawWagon:WaitForChild("HarvestPoint")
+local insideDepot = false
 game:GetService("RunService").Heartbeat:Connect(function()
-	local currentPosition = train:GetPivot().Position
+	local locomotivePosition = train:GetPivot().Position
+	local harvestPosition = harvestPoint and harvestPoint.Position or locomotivePosition
+	local harvestLap = (harvestPoint and prototype:GetAttribute("HarvestLap")) or prototype:GetAttribute("TrainLap") or 0
 	local now = os.clock()
 	for _, node in ipairs(resourceField:GetChildren()) do
 		if node:IsA("Model") and now - (nodeCooldowns[node] or 0) >= Config.HarvestCooldown then
 			local nodePosition = node:GetAttribute("ResourcePosition")
 			if typeof(nodePosition) ~= "Vector3" then nodePosition = node:GetPivot().Position end
-			if (nodePosition - currentPosition).Magnitude <= Config.HarvestRadius then
+			if (nodePosition - harvestPosition).Magnitude <= Config.HarvestRadius then
 				nodeCooldowns[node] = now
 				local resourceType = node:GetAttribute("ResourceType")
 				local resource = Config.Resources[resourceType]
 				if resource then
 					if node:GetAttribute("DropReady") then
-						local lap = prototype:GetAttribute("TrainLap") or 0
-						if lap >= (node:GetAttribute("ReadyLap") or lap) then
+						if harvestLap >= (node:GetAttribute("ReadyLap") or harvestLap) then
 							for player, profile in pairs(profiles) do
 								local drop = resource.Drop
 								profile.Cargo[resourceType] = (profile.Cargo[resourceType] or 0) + drop
 								addXp(player, Config.XpPerResource)
-								sendState(player, ("Eingesammelt: %d %s"):format(drop, resource.Label))
+								sendState(player, ("Collected %d %s"):format(drop, resource.Label))
 							end
 							node:SetAttribute("DropReady", false)
 							node:SetAttribute("Health", resource.MaxHealth)
@@ -311,7 +314,7 @@ game:GetService("RunService").Heartbeat:Connect(function()
 						node:SetAttribute("Health", health)
 						if health <= 0 then
 							node:SetAttribute("DropReady", true)
-							node:SetAttribute("ReadyLap", (prototype:GetAttribute("TrainLap") or 0) + 1)
+							node:SetAttribute("ReadyLap", harvestLap + 1)
 							setNodeStage(node, #resource.Stages)
 						else
 							setNodeStage(node, stageFor(resource, health))
@@ -322,6 +325,7 @@ game:GetService("RunService").Heartbeat:Connect(function()
 			end
 		end
 	end
-	local sellNear = (currentPosition - Config.SellZonePosition).Magnitude <= Config.SellZoneRadius
-	if sellNear and now - lastSale > 4 then lastSale = now; sellCargo() end
+	local sellNear = (locomotivePosition - Config.SellZonePosition).Magnitude <= Config.SellZoneRadius
+	if sellNear and not insideDepot then sellCargo() end
+	insideDepot = sellNear
 end)
