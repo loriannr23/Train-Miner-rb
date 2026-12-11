@@ -1,6 +1,8 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local iconAtlas = require(script.Parent.HudIconAtlas)
 
 local player = Players.LocalPlayer
 local root = ReplicatedStorage:WaitForChild("TrainMiner")
@@ -33,6 +35,15 @@ local function label(parent, text, size, position, color)
 	})
 end
 
+local function icon(parent, name, size, position)
+	local image = create("ImageLabel", parent, {
+		Name = name, BackgroundTransparency = 1, Size = size, Position = position,
+		ScaleType = Enum.ScaleType.Fit,
+	})
+	iconAtlas.apply(image, name)
+	return image
+end
+
 local function compact(value)
 	if value == nil then return "–" end
 	local magnitude = math.abs(value)
@@ -54,14 +65,14 @@ local coins = panel(create("Frame", hud, {
 	AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.045),
 	Size = UDim2.fromOffset(130, 34),
 }), Color3.fromRGB(48, 58, 38))
-label(coins, "●", UDim2.fromOffset(32, 28), UDim2.fromOffset(4, 3), Color3.fromRGB(255, 181, 25))
+icon(coins, "Coin", UDim2.fromOffset(32, 28), UDim2.fromOffset(4, 3))
 local balance = label(coins, "–", UDim2.new(1, -42, 1, -8), UDim2.fromOffset(38, 4))
 
 local cargo = panel(create("Frame", hud, {
 	AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 18, 0.48, 0),
 	Size = UDim2.new(0, 26, 0.38, 0),
 }), Color3.fromRGB(65, 85, 120))
-cargo.ClipsDescendants = true
+cargo.ClipsDescendants = false
 local fill = create("Frame", cargo, {
 	AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1),
 	Size = UDim2.fromScale(1, 0), BackgroundColor3 = Color3.fromRGB(116, 185, 235),
@@ -70,15 +81,23 @@ local fill = create("Frame", cargo, {
 local cargoText = label(cargo, "–", UDim2.fromOffset(102, 22), UDim2.fromScale(0.5, 0.5))
 cargoText.AnchorPoint = Vector2.new(0.5, 0.5)
 cargoText.Rotation = -90
+icon(cargo, "Train", UDim2.fromOffset(26, 26), UDim2.fromOffset(0, -28))
 
 local hint = label(hud, "HOLD TO MOVE", UDim2.fromScale(0.65, 0.12), UDim2.fromScale(0.175, 0.43))
-hint.TextStrokeTransparency = 0
+hint.TextStrokeTransparency = 1
+create("UIStroke", hint, {ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual, Color = ink, Thickness = 3})
+local pointer = icon(hud, "Hand", UDim2.fromScale(0.12, 0.16), UDim2.fromScale(0.65, 0.38))
+local pulse = create("UIScale", pointer, {Scale = 1})
+TweenService:Create(pulse, TweenInfo.new(0.65, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {Scale = 0.82}):Play()
+hint:GetPropertyChangedSignal("Visible"):Connect(function()
+	pointer.Visible = hint.Visible
+end)
 script.Parent:GetAttributeChangedSignal("TrainMinerDriving"):Connect(function()
 	if script.Parent:GetAttribute("TrainMinerDriving") then hint.Visible = false end
 end)
 
 local tray = create("Frame", hud, {
-	AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 0.965),
+	AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 0.916),
 	Size = UDim2.fromScale(0.74, 0.19), BackgroundTransparency = 1,
 })
 create("UISizeConstraint", tray, {MaxSize = Vector2.new(600, 135), MinSize = Vector2.new(260, 72)})
@@ -88,16 +107,23 @@ create("UIListLayout", tray, {
 })
 local cards = {}
 for order, def in ipairs({
-	{"AddWagon", "ADD", "+"}, {"Merge", "MERGE", "↔"}, {"Speed", "SPEED", "»"}, {"Capacity", "CAPACITY", "▣"},
+	{"AddWagon", "ADD"}, {"Merge", "MERGE"}, {"Speed", "SPEED"}, {"Capacity", "CAPACITY"},
 }) do
-	local kind, name, icon = table.unpack(def)
+	local kind, name = table.unpack(def)
 	local button = panel(create("TextButton", tray, {
 		LayoutOrder = order, Size = UDim2.fromScale(0.225, 1), Text = "", AutoButtonColor = true,
 	}), Color3.fromRGB(106, 126, 156))
 	label(button, name, UDim2.fromScale(0.9, 0.18), UDim2.fromScale(0.05, 0.06))
-	label(button, icon, UDim2.fromScale(0.86, 0.31), UDim2.fromScale(0.07, 0.23))
-	local price = label(button, "–", UDim2.fromScale(0.9, 0.19), UDim2.fromScale(0.05, 0.54), Color3.fromRGB(255, 173, 51))
-	local level = label(button, "–", UDim2.fromScale(0.94, 0.15), UDim2.fromScale(0.03, 0.78))
+	icon(button, kind, UDim2.fromScale(0.84, 0.52), UDim2.fromScale(0.08, 0.19))
+	local pricePill = panel(create("Frame", button, {
+		Size = UDim2.fromScale(0.82, 0.23), Position = UDim2.fromScale(0.09, 0.72),
+	}), Color3.fromRGB(44, 55, 73))
+	icon(pricePill, "Coin", UDim2.fromScale(0.29, 0.95), UDim2.fromScale(0.03, 0.025))
+	local price = label(pricePill, "–", UDim2.fromScale(0.66, 0.86), UDim2.fromScale(0.30, 0.07), Color3.fromRGB(255, 173, 51))
+	local levelPill = panel(create("Frame", button, {
+		Size = UDim2.fromScale(0.9, 0.23), Position = UDim2.fromScale(0.05, 1.04),
+	}), Color3.fromRGB(46, 58, 78))
+	local level = label(levelPill, "–", UDim2.fromScale(0.94, 0.85), UDim2.fromScale(0.03, 0.075))
 	cards[kind] = { button = button, price = price, level = level }
 	local pending = false
 	button.Activated:Connect(function()
@@ -121,13 +147,13 @@ local function refresh()
 		local price = player:GetAttribute(kind .. "Price")
 		local level = player:GetAttribute(kind .. "Level")
 		local canMerge = kind ~= "Merge" or player:GetAttribute("CanMerge") == true
-		card.price.Text = if price ~= nil then "● " .. compact(price) else if level == nil then "–" else "MAX"
+		card.price.Text = if price ~= nil then compact(price) else if level == nil then "–" else "MAX"
 		card.level.Text = if level == nil then "–" else "lvl" .. (level + 1)
 		if kind == "AddWagon" and level ~= nil then
 			local progress = player:GetAttribute("AddWagonProgress")
 			local step = player:GetAttribute("AddWagonStep")
 			if progress ~= nil and step ~= nil then
-				local addLevel = math.floor((level - progress) / 32) + 1
+				local addLevel = player:GetAttribute("AddWagonTier") or 1
 				card.level.Text = string.format("lvl%d  %d/%d", addLevel, progress + 1, step)
 			end
 		end
@@ -141,7 +167,7 @@ local function observe(attribute)
 	player:GetAttributeChangedSignal(attribute):Connect(refresh)
 end
 
-for _, attribute in ipairs({"Coins", "CargoCount", "CargoMax", "CapacityState", "AddWagonProgress", "AddWagonStep", "CanMerge"}) do
+for _, attribute in ipairs({"Coins", "CargoCount", "CargoMax", "CapacityState", "AddWagonTier", "AddWagonProgress", "AddWagonStep", "CanMerge"}) do
 	observe(attribute)
 end
 for kind in pairs(cards) do
@@ -151,6 +177,7 @@ end
 refresh()
 
 local camera = workspace.CurrentCamera
+-- TODO TM-5: use the locomotive position as the camera focus.
 local focus = Vector3.new(236, 0, 244)
 local overview = false
 
@@ -172,16 +199,18 @@ RunService:BindToRenderStep("TrainMinerCamera", Enum.RenderPriority.Camera.Value
 end)
 updateCamera()
 
-local function menuButton(text, y)
-	return panel(create("TextButton", hud, {
+local function menuButton(name, y)
+	local button = panel(create("TextButton", hud, {
 		AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 13, y, 0),
-		Size = UDim2.fromOffset(42, 42), Text = text, TextColor3 = ink,
+		Size = UDim2.fromOffset(42, 42), Text = "", TextColor3 = ink,
 		TextScaled = true, Font = font,
 	}), Color3.fromRGB(199, 217, 236))
+	icon(button, name, UDim2.fromScale(0.86, 0.86), UDim2.fromScale(0.07, 0.07))
+	return button
 end
 
-local settingsButton = menuButton("⚙", 0.18)
-local mapButton = menuButton("▦", 0.79)
+local settingsButton = menuButton("Settings", 0.18)
+local mapButton = menuButton("Map", 0.79)
 mapButton.Activated:Connect(function()
 	overview = not overview
 	updateCamera()
@@ -207,7 +236,7 @@ end)
 local activateBooster = root:FindFirstChild("ActivateBooster")
 if activateBooster then
 	local ribbon = create("Frame", hud, {
-		AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 0.755),
+		AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 0.721),
 		Size = UDim2.fromScale(0.72, 0.065), BackgroundTransparency = 1,
 	})
 	create("UISizeConstraint", ribbon, {MaxSize = Vector2.new(560, 42)})
