@@ -8,7 +8,9 @@ local SoundService = game:GetService("SoundService")
 
 local player = Players.LocalPlayer
 local package = ReplicatedStorage:WaitForChild("TrainMiner")
-local Config = require(package:WaitForChild("Shared"):WaitForChild("GameConfig"))
+local shared = package:WaitForChild("Shared")
+local Config = require(shared:WaitForChild("GameConfig"))
+local DesktopHud = require(shared:WaitForChild("DesktopHud"))
 local remotes = package:WaitForChild("Remotes")
 local request = remotes:WaitForChild("Request")
 local stateUpdate = remotes:WaitForChild("StateUpdate")
@@ -17,6 +19,12 @@ gui.Name = "TrainMinerHUD"
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = false
 gui.Parent = player:WaitForChild("PlayerGui")
+
+local desktop = not UserInputService.TouchEnabled
+local desktopHud = desktop and DesktopHud.create(gui, {
+	Panel = script:GetAttribute("DesktopPanelImage"),
+	Action = script:GetAttribute("DesktopActionImage"),
+}) or nil
 
 local palette = {
 	Ink = Color3.fromRGB(20, 54, 76), Teal = Color3.fromRGB(34, 132, 163),
@@ -57,6 +65,7 @@ header.Position = UDim2.new(0.025, 0, 0.035, 0)
 header.BackgroundColor3 = palette.Teal
 header.Parent = gui
 round(header, 18)
+header.Visible = not desktop
 local stats = label(header, "🪙 0      ⭐ LEVEL 1", UDim2.fromScale(1, 1), UDim2.fromOffset(18, 0), UDim2.new(1, -30, 0.55, 0), 19)
 local plankLabel = label(header, "📦 Ladung 0     🪵 Bretter 0", UDim2.fromScale(1, 1), UDim2.fromOffset(18, 36), UDim2.new(1, -30, 0.34, 0), 14)
 
@@ -82,6 +91,7 @@ panel.Size = UDim2.new(0, 250, 0, 436)
 panel.BackgroundColor3 = palette.Ink
 panel.Parent = gui
 round(panel, 20)
+panel.Visible = not desktop
 local panelScale = Instance.new("UIScale")
 panelScale.Parent = panel
 local function fitYardPanel()
@@ -150,7 +160,7 @@ inventoryLimit.Parent = inventory
 label(inventory, "Sägen-Inventar", UDim2.fromScale(1, 1), UDim2.fromOffset(16, 7), UDim2.new(1, -126, 0, 34), 21)
 local closeInventory = button(inventory, "CloseInventory", "Schliessen", palette.Cream, 7, function()
 	inventory.Visible = false
-	panel.Visible = true
+	panel.Visible = not desktop
 end)
 closeInventory.AnchorPoint = Vector2.new(1, 0)
 closeInventory.Position = UDim2.new(1, -12, 0, 7)
@@ -278,6 +288,8 @@ cameraButton.TextSize = 16
 cameraButton.Parent = gui
 round(cameraButton, 14)
 
+cameraButton.Visible = not desktop
+
 local cameraMode = 1
 local cameraNames = { "Diorama", "Third Person", "First Person" }
 local cameraConnection
@@ -301,11 +313,13 @@ local function setCameraMode()
 		camera.CameraType = Enum.CameraType.Custom
 	end
 	cameraButton.Text = "📷  Kamera: " .. cameraNames[cameraMode]
+	if desktopHud then desktopHud.Controls.Camera.Text = "Kamera · " .. cameraNames[cameraMode] end
 end
-cameraButton.Activated:Connect(function()
+local function cycleCamera()
 	cameraMode = cameraMode % #cameraNames + 1
 	setCameraMode()
-end)
+end
+cameraButton.Activated:Connect(cycleCamera)
 setCameraMode()
 
 local function playSound(name)
@@ -329,6 +343,88 @@ for _, item in ipairs(panel:GetChildren()) do
 end
 closeInventory.Activated:Connect(function() playSound("UI_Click") end)
 cameraButton.Activated:Connect(function() playSound("UI_Click") end)
+
+local latestState
+local selectedBuilding
+local function updateBuildingCard()
+	if not desktopHud or not selectedBuilding then return end
+	local info = selectedBuilding
+	desktopHud.BuildingName.Text = info.Label
+	desktopHud.Benefit.Text = info.Bonus
+	desktopHud.Price.Text = ("%d Münzen · %d Bretter"):format(info.Cost, info.MaterialCost or 0)
+	local build = desktopHud.Controls.Build
+	local state = latestState
+	local built = state and state.Buildings[info.Id]
+	local unlocked = state and state.Level >= info.UnlockLevel
+	local affordable = state and state.Coins >= info.Cost and (state.Planks or 0) >= (info.MaterialCost or 0)
+	build.Interactable = not not (state and not built and unlocked and affordable)
+	if not state then
+		build.Text = "Lädt …"
+	elseif built then
+		build.Text = "Gebaut"
+	elseif not unlocked then
+		build.Text = ("Ab Level %d"):format(info.UnlockLevel)
+	elseif not affordable then
+		build.Text = "Material fehlt"
+	else
+		build.Text = "Bauen"
+	end
+end
+
+if desktopHud then
+	local buildingList = {}
+	local seen = {}
+	-- Prefer the later full definition if an older config also contains the bank placeholder.
+	for index = #Config.Buildings, 1, -1 do
+		local info = Config.Buildings[index]
+		if not seen[info.Id] then
+			table.insert(buildingList, 1, info)
+			seen[info.Id] = true
+		end
+	end
+	local buildingIndex = 0
+	local function showBuilding(index)
+		buildingIndex = index
+		selectedBuilding = buildingList[index]
+		desktopHud.Building.Visible = selectedBuilding ~= nil
+		updateBuildingCard()
+	end
+	desktopHud.Controls.Saws.Activated:Connect(function()
+		desktopHud.Building.Visible = false
+		inventory.Visible = not inventory.Visible
+		playSound("UI_Open")
+	end)
+	desktopHud.Controls.Town.Text = "STADT · WEITER"
+	desktopHud.Controls.Town.Activated:Connect(function()
+		inventory.Visible = false
+		if buildingIndex == #buildingList and desktopHud.Building.Visible then
+			buildingIndex = 0
+			desktopHud.Building.Visible = false
+		else
+			showBuilding(buildingIndex % #buildingList + 1)
+		end
+	end)
+	desktopHud.Controls.Orders.Text = "NÄCHSTER BAU"
+	desktopHud.Controls.Orders.Activated:Connect(function()
+		inventory.Visible = false
+		for i, info in ipairs(buildingList) do
+			if not latestState or not latestState.Buildings[info.Id] then
+				showBuilding(i)
+				return
+			end
+		end
+		showBuilding(1)
+	end)
+	desktopHud.Controls.Camera.Activated:Connect(function()
+		cycleCamera()
+		playSound("UI_Click")
+	end)
+	desktopHud.Controls.Build.Activated:Connect(function()
+		if selectedBuilding and desktopHud.Controls.Build.Interactable then
+			request:FireServer("Build", selectedBuilding.Id)
+		end
+	end)
+end
 
 local function burst(position, resourceType, isBreak)
 	local colors = { Tree = Color3.fromRGB(255, 191, 86), Stone = Color3.fromRGB(164, 194, 207), Crystal = Color3.fromRGB(74, 224, 245) }
@@ -355,6 +451,15 @@ end
 local lastUiSound = 0
 local toastRevision = 0
 stateUpdate.OnClientEvent:Connect(function(state, message)
+	latestState = state
+	if desktopHud then
+		desktopHud.Location.Text = ("Pine Junction · Lv. %d"):format(state.Level)
+		desktopHud.Coins.Text = ("%d Münzen · %d Bretter"):format(state.Coins, state.Planks or 0)
+		desktopHud.Cargo.Text = tostring(state.Cargo)
+		desktopHud.SetXP(state.XP, state.Level * 80)
+		desktopHud.SetCargo(state.Cargo, state.CargoCapacity or 0)
+		updateBuildingCard()
+	end
 	stats.Text = ("🪙 %d      ⭐ LEVEL %d · %d/%d XP"):format(state.Coins, state.Level, state.XP, state.Level * 80)
 	plankLabel.Text = ("📦 Ladung %d     🪵 Bretter %d"):format(state.Cargo, state.Planks or 0)
 	local sawLevel = state.EquippedSaw
@@ -411,5 +516,6 @@ end)
 request:FireServer("Sync")
 
 UserInputService.InputBegan:Connect(function(input, processed)
-	if not processed and input.KeyCode == Enum.KeyCode.C then cameraButton:Activate() end
+	if not processed and input.KeyCode == Enum.KeyCode.C then cycleCamera()
+		playSound("UI_Click") end
 end)
