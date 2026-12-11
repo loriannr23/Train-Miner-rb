@@ -1,4 +1,4 @@
-# TrainMiner client/server contract v1.1
+# TrainMiner client/server contract v1.2
 
 The public instances are direct children of `ReplicatedStorage.TrainMiner`.
 Clients should use `WaitForChild` for the folder and its remotes.
@@ -8,6 +8,8 @@ Clients should use `WaitForChild` for the folder and its remotes.
 | `Drive` | RemoteEvent | Client to server | `Drive:FireServer(holding: boolean)` |
 | `BuyUpgrade` | RemoteFunction | Client to server | `BuyUpgrade:InvokeServer(kind: UpgradeKind) -> boolean` |
 | `TileChanged` | RemoteEvent | Server to affected client | `TileChanged.OnClientEvent(x, y, hp, maxHp)` |
+| `TrainState` | RemoteEvent | Server to owning client | `TrainState.OnClientEvent(distance, speed, serverTime)` |
+| `TrackChanged` | RemoteEvent | Server to owning client | `TrackChanged.OnClientEvent(cells)` |
 
 `Drive` reports input transitions. Send true when the player starts holding
 the drive control and false when they release it or the input is cancelled.
@@ -53,3 +55,18 @@ It contains a JSON array of saw wagon levels in train order, for example
 `[1,2,1]`. The locomotive and cargo wagon are implicit. Observe the
 attribute with `GetAttributeChangedSignal("WagonLevels")`. An unset value
 means the snapshot has not loaded. The initial snapshot is `[1]`.
+
+## Track and train snapshots
+
+`TrackChanged` publishes a dense Luau array of zero-based grid coordinates
+`{x, y}` in driving order. The first array entry is track index zero.
+Meadow starts at `(26, 27)` and drives toward `(27, 27)`. The server sends
+the starting loop on join and republishes it when the loop changes in TM-7.
+After connecting both handlers, clients call `TrackChanged:FireServer()`
+once to request the initial snapshot. This request contains no track data.
+
+`distance` is the locomotive distance in tiles from track index zero and
+wraps at the number of cells. Each following vehicle is one tile farther
+back. `speed` is tiles per second and `serverTime` is sampled with
+`workspace:GetServerTimeNow()`. The server sends snapshots at about 10 Hz
+while moving and sends a final snapshot with zero speed when it stops.
