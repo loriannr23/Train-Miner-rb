@@ -9,6 +9,8 @@ local Rules = require(shared.Rules)
 local Meadow = require(shared.Levels.Meadow)
 local TrackGrowth = require(shared.TrackGrowth)
 local Boosters = require(shared.Boosters)
+local SaveData = require(script.Parent.SaveData)
+local SaveStore = require(script.Parent.SaveStore)
 
 local drive = root:WaitForChild("Drive")
 local buyUpgrade = root:WaitForChild("BuyUpgrade")
@@ -18,10 +20,31 @@ local tileChanged = root:WaitForChild("TileChanged")
 local trainState = root:WaitForChild("TrainState")
 local trackChanged = root:WaitForChild("TrackChanged")
 local HttpService = game:GetService("HttpService")
+local dataStore
+if RunService:IsStudio() then
+	-- Unpublished Studio playtests never touch production progress.
+	local records = {}
+	dataStore = {
+		UpdateAsync = function(_, key, transform)
+			local value = transform(records[key])
+			if value then
+				records[key] = value
+			end
+			return value
+		end,
+	}
+else
+	dataStore = game:GetService("DataStoreService"):GetDataStore("TrainMinerMeadowV1")
+end
+local saves = SaveStore.new(dataStore, os.time, task.wait)
 
 local snapshotInterval = 0.1
 local meadowCentre = { x = 30, y = 30 }
 local states = {}
+local joining = {}
+local readyRequests = {}
+local flushes = {}
+local closing = false
 local prices = {
 	AddWagon = Config.addWagonPrices,
 	Merge = Config.mergePrices,
@@ -109,6 +132,7 @@ local function addWagon(state, level, rewarded)
 		state.rewardedCount += 1
 	end
 	table.insert(state.levels, level)
+	state.highestWagonLevel = math.max(state.highestWagonLevel, level)
 	table.insert(state.inRange, {})
 end
 
@@ -155,6 +179,23 @@ local function sendTrack(player, state)
 	sendPosition(player, state)
 end
 
+local function sendInitialSnapshot(player, state)
+	local now = workspace:GetServerTimeNow()
+	if now - state.lastSnapshotRequest < 1 then
+		return
+	end
+	state.lastSnapshotRequest = now
+	sendTrack(player, state)
+	for _, cell in ipairs(Meadow.resourcesLayout) do
+		local resource = state.resources[cellKey(cell.x, cell.y)]
+		local maxHp = Meadow.levelOptions[cell.level].resourceDurability
+		local hp = if resource then resource.hp else 0
+		if hp ~= maxHp then
+			tileChanged:FireClient(player, cell.x, cell.y, hp, maxHp)
+		end
+	end
+end
+
 local function publishTimer(player, kind, timer)
 	player:SetAttribute(kind .. "State", timer.state)
 	player:SetAttribute(kind .. "OfferUntil", if timer.state == "OFFER" then timer.untilTime else 0)
@@ -187,7 +228,23 @@ local function advanceBoosters(player, state, now)
 end
 
 local function join(player)
-	if states[player] then
+	if closing or states[player] or joining[player] then
+		return
+	end
+	joining[player] = true
+	local key = tostring(player.UserId)
+	local token = HttpService:GenerateGUID(false)
+	local record = saves:acquire(key, token)
+	if closing or player.Parent ~= Players then
+		if record then
+			saves:save(key, token, record.data, true)
+		end
+		joining[player] = nil
+		return
+	end
+	if not record then
+		joining[player] = nil
+		player:Kick("Your Meadow save could not be opened. Please try again.")
 		return
 	end
 
@@ -207,6 +264,7 @@ local function join(player)
 		inRange = {},
 		purchases = { AddWagon = 0, Merge = 0, Speed = 0, Capacity = 0 },
 		addLevel = 1,
+		highestWagonLevel = 1,
 		addProgress = 0,
 		coins = 0,
 		cargo = 0,
@@ -217,8 +275,25 @@ local function join(player)
 		holding = false,
 		snapshotElapsed = 0,
 		lastSnapshotRequest = -math.huge,
+		saveKey = key,
+		saveToken = token,
+		leaseUntil = record.session.expires,
+		nextSave = os.time() + 15 + player.UserId % 15,
 	}
-	addWagon(state, 1)
+	if record.data ~= nil then
+		local ok = pcall(SaveData.restore, state, record.data, Meadow.gridSize)
+		if not ok then
+			saves:save(key, token, record.data, true)
+			joining[player] = nil
+			player:Kick("Your Meadow save needs attention before it can be loaded.")
+			return
+		end
+		state.trackIndex = indexTrack(state.track)
+	else
+		addWagon(state, 1)
+	end
+
+	joining[player] = nil
 	local now = workspace:GetServerTimeNow()
 	for kind in pairs(Boosters.kinds) do
 		local unlocked = eligible(state, kind)
@@ -226,20 +301,26 @@ local function join(player)
 		state.boosters[kind] = timer
 		publishTimer(player, kind, timer)
 	end
-	player:SetAttribute("TNTCount", 0)
+	player:SetAttribute("TNTCount", state.tntCount)
+	player:SetAttribute("LevelComplete", state.remaining == 0)
 	states[player] = state
 	setEconomy(player, state)
 	setUpgrades(player, state)
 	updateDocks(player, state)
-	sendTrack(player, state)
+	if readyRequests[player] then
+		readyRequests[player] = nil
+		sendInitialSnapshot(player, state)
+	else
+		sendTrack(player, state)
+	end
 end
 
 trackChanged.OnServerEvent:Connect(function(player)
 	local state = states[player]
-	local now = workspace:GetServerTimeNow()
-	if state and now - state.lastSnapshotRequest >= 1 then
-		state.lastSnapshotRequest = now
-		sendTrack(player, state)
+	if state then
+		sendInitialSnapshot(player, state)
+	else
+		readyRequests[player] = true
 	end
 end)
 
@@ -277,6 +358,7 @@ buyUpgrade.OnServerInvoke = function(player, kind)
 			return false
 		end
 		state.levels[index] += 1
+		state.highestWagonLevel = math.max(state.highestWagonLevel, state.levels[index])
 		table.remove(state.levels, index + 1)
 		if table.remove(state.rewarded, index + 1) then
 			state.rewardedCount -= 1
@@ -539,17 +621,70 @@ local function step(player, state, dt, now)
 	end
 end
 
-Players.PlayerAdded:Connect(join)
-Players.PlayerRemoving:Connect(function(player)
+local function flush(player)
+	readyRequests[player] = nil
+	local state = states[player]
+	if not state then
+		return
+	end
+	flushes[player] = true
 	states[player] = nil
-end)
-for _, player in ipairs(Players:GetPlayers()) do
-	join(player)
+	while state.saving do
+		task.wait()
+	end
+	local _, reason = saves:save(state.saveKey, state.saveToken, SaveData.capture(state), true)
+	if reason then
+		warn("TrainMiner final save failed for", player.UserId, reason)
+	end
+	flushes[player] = nil
 end
 
+Players.PlayerAdded:Connect(join)
+Players.PlayerRemoving:Connect(flush)
+for _, player in ipairs(Players:GetPlayers()) do
+	task.spawn(join, player)
+end
+
+game:BindToClose(function()
+	closing = true
+	for player in pairs(states) do
+		task.spawn(flush, player)
+	end
+	local deadline = os.clock() + 25
+	while (next(flushes) or next(joining)) and os.clock() < deadline do
+		task.wait()
+	end
+end)
+
 RunService.Heartbeat:Connect(function(dt)
+	if closing then
+		return
+	end
 	local now = workspace:GetServerTimeNow()
+	local saveTime = os.time()
 	for player, state in pairs(states) do
+		if saveTime >= state.leaseUntil then
+			player:Kick("Your Meadow save session expired. Please rejoin.")
+			continue
+		end
 		step(player, state, math.min(dt, 0.1), now)
+		if saveTime >= state.nextSave and not state.saving then
+			state.saving = true
+			local snapshot = SaveData.capture(state)
+			task.spawn(function()
+				local record, reason = saves:save(state.saveKey, state.saveToken, snapshot, false)
+				state.saving = false
+				if record then
+					state.leaseUntil = record.session.expires
+					state.nextSave = os.time() + 30
+				elseif reason == "session lost" then
+					if states[player] == state then
+						player:Kick("Your Meadow save is in use elsewhere. Please rejoin.")
+					end
+				else
+					state.nextSave = os.time() + 10
+				end
+			end)
+		end
 	end
 end)
