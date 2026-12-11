@@ -8,13 +8,14 @@ local SoundService = game:GetService("SoundService")
 
 local player = Players.LocalPlayer
 local package = ReplicatedStorage:WaitForChild("TrainMiner")
+local Config = require(package:WaitForChild("Shared"):WaitForChild("GameConfig"))
 local remotes = package:WaitForChild("Remotes")
 local request = remotes:WaitForChild("Request")
 local stateUpdate = remotes:WaitForChild("StateUpdate")
 local gui = Instance.new("ScreenGui")
 gui.Name = "TrainMinerHUD"
 gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = true
+gui.IgnoreGuiInset = false
 gui.Parent = player:WaitForChild("PlayerGui")
 
 local palette = {
@@ -69,6 +70,7 @@ toast.TextColor3 = palette.White
 toast.Font = Enum.Font.GothamBold
 toast.TextSize = 17
 toast.Visible = false
+toast.ZIndex = 3
 toast.Parent = gui
 round(toast, 13)
 
@@ -80,8 +82,15 @@ panel.Size = UDim2.new(0, 250, 0, 436)
 panel.BackgroundColor3 = palette.Ink
 panel.Parent = gui
 round(panel, 20)
+local panelScale = Instance.new("UIScale")
+panelScale.Parent = panel
+local function fitYardPanel()
+	panelScale.Scale = math.min(1, gui.AbsoluteSize.Y * 0.88 / 436)
+end
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitYardPanel)
+fitYardPanel()
 local title = label(panel, "🚂  ZUG & STADT", UDim2.new(1, -24, 0, 32), UDim2.fromOffset(14, 12), UDim2.new(1, -28, 0, 32), 17)
-local sawInfo = label(panel, "Säge Lv. 1 · Schaden 2", UDim2.new(1, -24, 0, 26), UDim2.fromOffset(14, 46), UDim2.new(1, -28, 0, 26), 14)
+local sawInfo = label(panel, "Sägen werden geladen …", UDim2.new(1, -24, 0, 26), UDim2.fromOffset(14, 46), UDim2.new(1, -28, 0, 26), 14)
 
 local function button(parent, name, text, color, y, callback)
 	local b = Instance.new("TextButton")
@@ -100,9 +109,13 @@ local function button(parent, name, text, color, y, callback)
 	return b
 end
 
-button(panel, "RollSaw", "🎲  Säge rollen · 30 Münzen", palette.Gold, 81, function() request:FireServer("Roll") end)
-button(panel, "MergeSaw", "🔧  Gleiche Sägen mergen", palette.Sky, 132, function() request:FireServer("Merge") end)
-button(panel, "EquipBestSaw", "⚙  Beste Säge ausrüsten", palette.Sky, 183, function() request:FireServer("EquipBest") end)
+local rollText = ("Säge rollen · %d Münzen"):format(Config.RollCost)
+local yardRoll = button(panel, "RollSaw", rollText, palette.Gold, 81, function() request:FireServer("Roll") end)
+button(panel, "OpenInventory", "Sägen-Inventar", palette.Sky, 132, function()
+	panel.Visible = false
+	gui:WaitForChild("SawInventory").Visible = true
+end)
+local yardBest = button(panel, "EquipBestSaw", "Beste Säge ausrüsten", palette.Sky, 183, function() request:FireServer("EquipBest") end)
 button(panel, "BuildSawmill", "🪚  Sägewerk · 100 Münzen", palette.Cream, 234, function() request:FireServer("Build", "Sawmill") end)
 button(panel, "BuildBank", "🏦  Bank · 250 + 10 Bretter", palette.Cream, 285, function() request:FireServer("Build", "TownBank") end)
 button(panel, "BuildGym", "🏋  Fitness · 450 + 25 Bretter", palette.Cream, 336, function() request:FireServer("Build", "TownGym") end)
@@ -119,6 +132,131 @@ cityButton.BackgroundColor3 = palette.Gold
 cityButton.Parent = panel
 round(cityButton, 11)
 cityButton.Activated:Connect(function() request:FireServer("Build", "LuckyCasino") end)
+
+local inventory = Instance.new("Frame")
+inventory.Name = "SawInventory"
+inventory.AnchorPoint = Vector2.new(0.5, 0.5)
+inventory.Position = UDim2.fromScale(0.5, 0.5)
+inventory.Size = UDim2.fromScale(0.9, 0.88)
+inventory.BackgroundColor3 = palette.Ink
+inventory.Visible = false
+inventory.Parent = gui
+round(inventory, 18)
+
+local inventoryLimit = Instance.new("UISizeConstraint")
+inventoryLimit.MaxSize = Vector2.new(680, 525)
+inventoryLimit.Parent = inventory
+
+label(inventory, "Sägen-Inventar", UDim2.fromScale(1, 1), UDim2.fromOffset(16, 7), UDim2.new(1, -126, 0, 34), 21)
+local closeInventory = button(inventory, "CloseInventory", "Schliessen", palette.Cream, 7, function()
+	inventory.Visible = false
+	panel.Visible = true
+end)
+closeInventory.AnchorPoint = Vector2.new(1, 0)
+closeInventory.Position = UDim2.new(1, -12, 0, 7)
+closeInventory.Size = UDim2.fromOffset(100, 34)
+
+local list = Instance.new("ScrollingFrame")
+list.Name = "SawTiers"
+list.Position = UDim2.fromOffset(12, 47)
+list.Size = UDim2.new(1, -24, 1, -102)
+list.BackgroundTransparency = 1
+list.BorderSizePixel = 0
+list.CanvasSize = UDim2.fromOffset(0, 0)
+list.AutomaticCanvasSize = Enum.AutomaticSize.Y
+list.ScrollingDirection = Enum.ScrollingDirection.Y
+list.ScrollBarThickness = 5
+list.Parent = inventory
+
+local layout = Instance.new("UIListLayout")
+layout.SortOrder = Enum.SortOrder.LayoutOrder
+layout.Padding = UDim.new(0, 6)
+layout.Parent = list
+
+local rows = {}
+for level, saw in ipairs(Config.Saws) do
+	local row = Instance.new("Frame")
+	row.Name = "SawTier" .. level
+	row.LayoutOrder = level
+	row.Size = UDim2.new(1, -8, 0, 94)
+	row.BackgroundColor3 = palette.Teal
+	row.Parent = list
+	round(row, 10)
+
+	local summary = label(row, "", UDim2.fromScale(1, 1), UDim2.fromOffset(10, 3), UDim2.new(1, -20, 0, 24), 15)
+	summary.TextColor3 = saw.Color
+	local detail = label(row, "", UDim2.fromScale(1, 1), UDim2.fromOffset(10, 26), UDim2.new(1, -20, 0, 22), 13)
+
+	local equip = button(row, "Equip", "Ausrüsten", palette.Sky, 51, function()
+		request:FireServer("Equip", level)
+	end)
+	equip.Size = UDim2.new(0.5, -15, 0, 36)
+	local merge = button(row, "Merge", "Merge", palette.Gold, 51, function()
+		request:FireServer("Merge", level)
+	end)
+	merge.Position = UDim2.new(0.5, 3, 0, 51)
+	merge.Size = UDim2.new(0.5, -15, 0, 36)
+	rows[level] = { Summary = summary, Detail = detail, Equip = equip, Merge = merge }
+end
+
+local inventoryRoll = button(inventory, "InventoryRoll", rollText, palette.Gold, 0, function() request:FireServer("Roll") end)
+inventoryRoll.Position = UDim2.new(0, 12, 1, -47)
+inventoryRoll.Size = UDim2.new(0.5, -15, 0, 39)
+local autoMerge = button(inventory, "AutoMerge", "Auto-Merge", palette.Sky, 0, function() request:FireServer("Merge") end)
+autoMerge.Position = UDim2.new(0.5, 3, 1, -47)
+autoMerge.Size = UDim2.new(0.5, -15, 0, 39)
+
+local disabledColor = Color3.fromRGB(166, 181, 187)
+local function setAction(buttonInstance, enabled, color)
+	buttonInstance.Interactable = enabled
+	buttonInstance.AutoButtonColor = enabled
+	buttonInstance.BackgroundColor3 = enabled and color or disabledColor
+end
+
+local function updateInventory(state)
+	local ready = state ~= nil
+	local anyMerge = false
+	local canEquipBest = false
+	for level, saw in ipairs(Config.Saws) do
+		local entry = rows[level]
+		local count = ready and (state.Saws[level] or 0) or 0
+		local unlocked = ready and state.Level >= saw.UnlockLevel
+		local equipped = ready and state.EquippedSaw == level
+		local nextSaw = Config.Saws[level + 1]
+		local mergeUnlocked = ready and nextSaw ~= nil and state.Level >= nextSaw.UnlockLevel
+		local canMerge = unlocked and mergeUnlocked and count >= 2
+		local canEquip = unlocked and count > 0 and not equipped
+
+		entry.Summary.Text = ("Stufe %d · Schaden %d · %d im Bestand"):format(level, saw.Damage, count)
+		if not ready then
+			entry.Detail.Text = "Bestand wird geladen …"
+		elseif not unlocked then
+			entry.Detail.Text = ("Freigeschaltet ab Spielerlevel %d"):format(saw.UnlockLevel)
+		elseif nextSaw and not mergeUnlocked then
+			entry.Detail.Text = ("Merge ab Spielerlevel %d"):format(nextSaw.UnlockLevel)
+		elseif nextSaw and count < 2 then
+			entry.Detail.Text = "Für Merge brauchst du zwei Stück"
+		else
+			entry.Detail.Text = ""
+		end
+		entry.Equip.Text = equipped and "Ausgerüstet" or "Ausrüsten"
+		entry.Merge.Text = nextSaw and ("Merge → Stufe %d"):format(level + 1) or "Max. Stufe"
+		setAction(entry.Equip, canEquip, palette.Sky)
+		setAction(entry.Merge, canMerge, palette.Gold)
+		anyMerge = anyMerge or canMerge
+		canEquipBest = canEquipBest or (canEquip and level > state.EquippedSaw)
+	end
+
+	local canRoll = ready and state.Coins >= Config.RollCost
+	local rollLabel = ready and not canRoll and ("Benötigt %d Münzen"):format(Config.RollCost) or rollText
+	yardRoll.Text = rollLabel
+	inventoryRoll.Text = rollLabel
+	setAction(yardRoll, canRoll, palette.Gold)
+	setAction(inventoryRoll, canRoll, palette.Gold)
+	setAction(yardBest, canEquipBest, palette.Sky)
+	setAction(autoMerge, anyMerge, palette.Sky)
+end
+updateInventory(nil)
 
 local buildingButtons = {
 	{ Id = "Sawmill", Button = panel:FindFirstChild("BuildSawmill"), Name = "Sägewerk", Unlock = 1 },
@@ -182,13 +320,14 @@ local function playSound(name)
 end
 
 local soundNames = {
+	OpenInventory = "UI_Open",
 	RollSaw = "UI_Confirm", MergeSaw = "UI_Confirm", EquipBestSaw = "UI_Click", BuildSawmill = "UI_Open",
 	BuildBank = "UI_Open", BuildGym = "UI_Open", BuildCasino = "UI_Open", CameraMode = "UI_Click",
 }
 for _, item in ipairs(panel:GetChildren()) do
 	if item:IsA("TextButton") then item.Activated:Connect(function() playSound(soundNames[item.Name] or "UI_Click") end) end
 end
-cityButton.Activated:Connect(function() playSound("UI_Open") end)
+closeInventory.Activated:Connect(function() playSound("UI_Click") end)
 cameraButton.Activated:Connect(function() playSound("UI_Click") end)
 
 local function burst(position, resourceType, isBreak)
@@ -214,12 +353,15 @@ local function burst(position, resourceType, isBreak)
 end
 
 local lastUiSound = 0
+local toastRevision = 0
 stateUpdate.OnClientEvent:Connect(function(state, message)
 	stats.Text = ("🪙 %d      ⭐ LEVEL %d · %d/%d XP"):format(state.Coins, state.Level, state.XP, state.Level * 80)
 	plankLabel.Text = ("📦 Ladung %d     🪵 Bretter %d"):format(state.Cargo, state.Planks or 0)
 	local sawLevel = state.EquippedSaw
-	local damage = ({ [1] = 2, [2] = 4, [3] = 8, [4] = 15, [5] = 28 })[sawLevel] or 2
+	local saw = Config.Saws[sawLevel] or Config.Saws[1]
+	local damage = saw.Damage
 	sawInfo.Text = ("Säge Lv. %d · Schaden %d · Anzahl %d"):format(sawLevel, damage, state.Saws[sawLevel] or 0)
+	updateInventory(state)
 	for _, entry in ipairs(buildingButtons) do
 		if state.Buildings[entry.Id] then
 			entry.Button.Text = "✅ " .. entry.Name .. " gebaut"
@@ -239,7 +381,11 @@ stateUpdate.OnClientEvent:Connect(function(state, message)
 	if message then
 		toast.Text = message
 		toast.Visible = true
-		task.delay(2.6, function() toast.Visible = false end)
+		toastRevision += 1
+		local revision = toastRevision
+		task.delay(2.6, function()
+			if revision == toastRevision then toast.Visible = false end
+		end)
 		if os.clock() - lastUiSound > 0.35 then
 			local failed = string.find(message, "Dir fehlen", 1, true) or string.find(message, "Du brauchst", 1, true) or string.find(message, "gesperrt", 1, true)
 			playSound(failed and "UI_Error" or "UI_Confirm")
