@@ -1,4 +1,4 @@
-# TrainMiner client/server contract v1
+# TrainMiner client/server contract v1.1
 
 The public instances are direct children of `ReplicatedStorage.TrainMiner`.
 Clients should use `WaitForChild` for the folder and its remotes.
@@ -20,9 +20,9 @@ all authoritative state.
 
 ## Player attributes
 
-All attributes below are numbers set by the server on the player's `Player`
+Attributes below are set by the server on the player's `Player`
 instance. Read the current values and subscribe with `GetAttributeChangedSignal`.
-An unset attribute represents state that has not loaded yet.
+An unset attribute represents state that has not loaded yet. Attributes are numbers unless otherwise specified.
 
 | Attribute | Meaning |
 | --- | --- |
@@ -30,13 +30,16 @@ An unset attribute represents state that has not loaded yet.
 | `CargoCount` | Current cargo count |
 | `CargoMax` | Cargo capacity |
 | `AddWagonLevel`, `AddWagonPrice` | Current add-wagon level and next price |
+| `AddWagonProgress` | Buys within the current add-wagon level |
+| `AddWagonStep` | Buys required at this level (32, or 33 at level 6) |
+| `CanMerge` | Boolean. True when two adjacent saw wagons have the same level |
 | `MergeLevel`, `MergePrice` | Current merge level and next price |
 | `SpeedLevel`, `SpeedPrice` | Current speed level and next price |
 | `CapacityLevel`, `CapacityPrice` | Current capacity level and next price |
 
 ## Tile updates
 
-`x` and `y` are one-based integer column and row indices in the level grid.
+`x` and `y` are zero-based integer column and row indices, matching `levelLayout`.
 `hp` is the remaining health after the update and `maxHp` is the tile's
 full health. A tile at zero health is depleted. This event sends changes,
 so clients start from the shared level data when building the board.
