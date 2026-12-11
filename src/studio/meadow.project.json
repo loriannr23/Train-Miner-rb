@@ -4,6 +4,7 @@
     "$className": "DataModel",
     "ReplicatedStorage": {
       "TrainMiner": {
+        "$className": "Folder",
         "Shared": {
           "$path": "../shared"
         }

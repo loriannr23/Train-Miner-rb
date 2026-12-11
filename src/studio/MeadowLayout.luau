@@ -40,7 +40,7 @@ function MeadowLayout.plan(level)
 				+ (tracks[cellKey(x - 1, y)] and 8 or 0)
 			local piece = assert(trackPieces[connections], "Invalid Meadow track at " .. cellKey(x, y))
 			table.insert(placements, { x = x, y = y, id = TRACK, model = piece.name, yaw = piece.yaw })
-		elseif cell.id ~= 0 then
+		else
 			table.insert(placements, { x = cell.x, y = cell.y, id = cell.id, yaw = 0 })
 		end
 	end
