@@ -1,4 +1,4 @@
-# TrainMiner client/server contract v1.2
+# TrainMiner client/server contract v1.3
 
 The public instances are direct children of `ReplicatedStorage.TrainMiner`.
 Clients should use `WaitForChild` for the folder and its remotes.
@@ -70,3 +70,22 @@ wraps at the number of cells. Each following vehicle is one tile farther
 back. `speed` is tiles per second and `serverTime` is sampled with
 `workspace:GetServerTimeNow()`. The server sends snapshots at about 10 Hz
 while moving and sends a final snapshot with zero speed when it stops.
+
+## Boosters (contract v1.3)
+
+`ActivateBooster` is a RemoteFunction. Invoke it with `Damage`, `Money`,
+`Capacity`, `ExtraWagons`, or `TNT`. It returns true when the action
+succeeds. Boosters are free and the server owns all eligibility and timing.
+
+Each kind publishes `<Kind>State` (`LOCKED`, `OFFER`, `ACTIVE`, or
+`COOLDOWN`), `<Kind>OfferUntil` for `OFFER`, `<Kind>ActiveUntil` for `ACTIVE`, and
+`<Kind>ReadyAt` for `COOLDOWN`. Each timestamp is zero outside its state.
+Nonzero timestamps use `workspace:GetServerTimeNow()`. An offer lasts 120
+seconds, or 180 seconds for TNT. Timed effects and cooldowns last 120
+seconds. ExtraWagons grants permanent rewarded wagons and enters cooldown
+immediately.
+
+While the TNT offer is visible, place the building at Meadow grid position
+`(29.5, 23.5)`. Stopping within 3.5 tiles on each axis grants two charges.
+Read the `TNTCount` player attribute and invoke `ActivateBooster("TNT")`
+to spend a charge. Tile removals use the existing `TileChanged` event.
