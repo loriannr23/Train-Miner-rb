@@ -11,18 +11,11 @@
       }
     },
     "ServerScriptService": {
-      "TrainMinerServer": {
-        "$path": "src/server/TrainMinerServer.server.luau"
-      },
-      "TrainLoop": {
-        "$path": "src/server/TrainLoop.server.luau"
-      }
+      "$path": "src/server"
     },
     "StarterPlayer": {
       "StarterPlayerScripts": {
-        "TrainMinerClient": {
-          "$path": "src/client/TrainMinerClient.client.luau"
-        }
+        "$path": "src/client"
       }
     }
   }
