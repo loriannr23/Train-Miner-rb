@@ -34,7 +34,9 @@ end
 
 local function publicState(profile)
 	local counts = {}
-	for level, count in pairs(profile.Saws) do counts[tonumber(level)] = count end
+	for level = 1, #Config.Saws do
+		counts[level] = profile.Saws[level] or 0
+	end
 	local cargoCount = 0
 	for _, count in pairs(profile.Cargo) do cargoCount += count end
 	return {
@@ -105,20 +107,54 @@ local function onRequest(player, action, value)
 		profile.Saws[level] = (profile.Saws[level] or 0) + 1
 		sendState(player, ("Säge Level %d gezogen!"):format(level))
 	elseif action == "Merge" then
-		local level = 0
-		for candidate = 19, 1, -1 do
-			local nextSaw = Config.Saws[candidate + 1]
-			if nextSaw and profile.Level >= nextSaw.UnlockLevel and (profile.Saws[candidate] or 0) >= 2 then level = candidate; break end
+		local level = value
+		if level == nil then
+			for candidate = #Config.Saws - 1, 1, -1 do
+				local nextSaw = Config.Saws[candidate + 1]
+				if profile.Level >= nextSaw.UnlockLevel and (profile.Saws[candidate] or 0) >= 2 then
+					level = candidate
+					break
+				end
+			end
 		end
-		if level == 0 then sendState(player, "Du brauchst zwei gleiche, freigeschaltete Sägen."); return end
+		if type(level) ~= "number" or level % 1 ~= 0 or not Config.Saws[level] then
+			sendState(player, "Du brauchst zwei gleiche, freigeschaltete Sägen.")
+			return
+		end
+		local nextSaw = Config.Saws[level + 1]
+		if not nextSaw then
+			sendState(player, "Diese Säge hat bereits die höchste Stufe.")
+			return
+		end
+		if profile.Level < Config.Saws[level].UnlockLevel then
+			sendState(player, "Diese Säge ist noch gesperrt.")
+			return
+		end
+		if profile.Level < nextSaw.UnlockLevel then
+			sendState(player, ("Merge ab Spielerlevel %d."):format(nextSaw.UnlockLevel))
+			return
+		end
+		if (profile.Saws[level] or 0) < 2 then
+			sendState(player, "Du brauchst zwei Sägen dieser Stufe.")
+			return
+		end
+
 		profile.Saws[level] -= 2
 		profile.Saws[level + 1] = (profile.Saws[level + 1] or 0) + 1
 		profile.EquippedSaw = level + 1
 		prototype:SetAttribute("SawLevel", profile.EquippedSaw)
 		sendState(player, ("Zwei Sägen wurden zu Level %d gemergt!"):format(level + 1))
 	elseif action == "Equip" then
-		local level = math.floor(tonumber(value) or 1)
-		if (profile.Saws[level] or 0) > 0 then profile.EquippedSaw = level; prototype:SetAttribute("SawLevel", level); sendState(player, "Säge ausgerüstet.") end
+		local level = value
+		if type(level) ~= "number" or level % 1 ~= 0 then return end
+		local saw = Config.Saws[level]
+		if not saw or profile.Level < saw.UnlockLevel or (profile.Saws[level] or 0) < 1 then
+			sendState(player, "Diese Säge ist nicht verfügbar.")
+			return
+		end
+		profile.EquippedSaw = level
+		prototype:SetAttribute("SawLevel", level)
+		sendState(player, ("Säge Level %d ausgerüstet."):format(level))
 	elseif action == "EquipBest" then
 		local bestLevel = profile.EquippedSaw
 		for level, count in pairs(profile.Saws) do
