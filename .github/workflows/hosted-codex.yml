@@ -1,15 +1,20 @@
 name: Train Miner hosted Codex
 on:
   schedule:
-    - cron: '17 * * * *'
+    - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
+    inputs:
+      preflight:
+        description: Check Slack, GitHub and Codex access without writes
+        type: boolean
+        default: true
 permissions: {}
 concurrency:
   group: train-miner-hosted-codex
   cancel-in-progress: false
 jobs:
   work:
-    if: github.repository == 'loriannr23/Train-Miner-rb' && github.ref == 'refs/heads/main' && vars.TRAIN_MINER_CODEX_ENABLED == 'true'
+    if: github.repository == 'loriannr23/Train-Miner-rb' && github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.preflight == true) || vars.TRAIN_MINER_CODEX_ENABLED == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -27,6 +32,7 @@ jobs:
         run: npm install --prefix tools/hosted-codex --no-save --package-lock=false --ignore-scripts @openai/codex-sdk@0.175.0
       - name: Process project handoffs and one assigned issue
         env:
+          TRAIN_MINER_PREFLIGHT: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight }}
           TRAIN_MINER_ROLE: ${{ matrix.role }}
           TRAIN_MINER_SLACK_CHANNEL: ${{ secrets.TRAIN_MINER_SLACK_CHANNEL }}
           TRAIN_MINER_SLACK_THREAD_TS: ${{ secrets.TRAIN_MINER_SLACK_THREAD_TS }}
