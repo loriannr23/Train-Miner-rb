@@ -7,11 +7,14 @@ local TrackMotion = require(script.Parent.TrackMotion)
 local TrackVisuals = require(script.Parent.TrackVisuals)
 local BoardDocks = require(script.Parent.BoardDocks)
 local CargoTower = require(script.Parent.CargoTower)
+local FieldPiles = require(script.Parent.FieldPiles)
 local player = Players.LocalPlayer
 local root = ReplicatedStorage:WaitForChild("TrainMiner")
 local trainState = root:WaitForChild("TrainState")
 local trackChanged = root:WaitForChild("TrackChanged")
 local tileChanged = root:WaitForChild("TileChanged")
+local pileChanged = root:WaitForChild("PileChanged")
+local levels = root:WaitForChild("Shared"):WaitForChild("Levels")
 
 local palettes = {
 	{"E2423B", "9B2622"}, {"6ED62E", "519E26"}, {"3E67FA"}, {"D89D1C", "CB930D"},
@@ -30,6 +33,20 @@ local snapshotRequested = false
 local wagonDirty = true
 local boardTemplates, cargoTower
 local trackDirty = false
+local piles = FieldPiles.new()
+local pendingPiles = {}
+
+local function levelData()
+	local module = levels:FindFirstChild(player:GetAttribute("LevelId") or "Meadow")
+	return if module then require(module) else nil
+end
+
+local function jsonAttribute(name)
+	local value = player:GetAttribute(name)
+	if type(value) ~= "string" then return nil end
+	local ok, decoded = pcall(HttpService.JSONDecode, HttpService, value)
+	return if ok and type(decoded) == "table" then decoded else nil
+end
 
 local function wagonLevels()
 	local value = player:GetAttribute("WagonLevels")
@@ -58,7 +75,9 @@ local function updateCargo()
 		player:GetAttribute("CargoCount") or 0,
 		player:GetAttribute("CargoMax") or 0,
 		player:GetAttribute("CapacityState") == "ACTIVE",
-		station
+		station,
+		jsonAttribute("CargoTypes"),
+		levelData()
 	)
 end
 
@@ -154,6 +173,32 @@ tileChanged.OnClientEvent:Connect(function(x, y, hp, maxHp)
 	tileUpdates[string.format("Tile_%d_%d", x, y)] = { hp = hp, maxHp = maxHp }
 	applyTileUpdates()
 end)
+local function onTrack(x, y)
+	if not track then return false end
+	for _, cell in ipairs(track) do
+		if cell.x == x and cell.y == y then return true end
+	end
+	return false
+end
+
+local function applyPile(x, y, batches)
+	if not board then
+		pendingPiles[x .. "_" .. y] = { x = x, y = y, batches = batches }
+		return
+	end
+	local cargo = vehicles[2] and vehicles[2].model
+	local target = if cargo and onTrack(x, y) then function()
+		return cargo:GetPivot() + Vector3.new(0, 2, 0)
+	end else nil
+	piles:set(board, levelData(), x, y, batches, 0.55, target)
+end
+
+pileChanged.OnClientEvent:Connect(applyPile)
+player:GetAttributeChangedSignal("LevelId"):Connect(function()
+	piles:clear()
+	table.clear(pendingPiles)
+end)
+
 trackChanged.OnClientEvent:Connect(function(cells)
 	track = cells
 	trackDirty = true
@@ -174,7 +219,7 @@ for _, attribute in ipairs({"StationX", "StationY", "TNTBuildingX", "TNTBuilding
 	player:GetAttributeChangedSignal(attribute):Connect(function() task.defer(updateDocks) end)
 end
 
-for _, attribute in ipairs({"CargoCount", "CargoMax", "CapacityState"}) do
+for _, attribute in ipairs({"CargoCount", "CargoMax", "CapacityState", "CargoTypes"}) do
 	player:GetAttributeChangedSignal(attribute):Connect(updateCargo)
 end
 
@@ -186,6 +231,13 @@ local function connectScene()
 		board = nextBoard
 		trackDirty = true
 		snapshotRequested = false
+		piles:clear()
+		if board then
+			for key, pile in pairs(pendingPiles) do
+				pendingPiles[key] = nil
+				applyPile(pile.x, pile.y, pile.batches)
+			end
+		end
 	end
 	if nextTemplates and not templates then
 		templates = nextTemplates

@@ -1,5 +1,7 @@
 local TweenService = game:GetService("TweenService")
 
+local ResourcePalette = require(script.Parent.ResourcePalette)
+
 local CargoTower = {}
 CargoTower.__index = CargoTower
 
@@ -23,7 +25,7 @@ function CargoTower.new(wagon)
 	highlight.DepthMode = Enum.HighlightDepthMode.Occluded
 	highlight.Enabled = false
 	highlight.Parent = stack
-	return setmetatable({wagon = wagon, stack = stack, cubes = {}, highlight = highlight}, CargoTower)
+	return setmetatable({wagon = wagon, stack = stack, cubes = {}, highlight = highlight, random = Random.new()}, CargoTower)
 end
 
 function CargoTower:_sell(station)
@@ -48,8 +50,22 @@ function CargoTower:_sell(station)
 	tween:Play()
 end
 
-function CargoTower:update(count, capacity, unlimited, station)
+local function slotTiles(types, count)
+	local tiles = {}
+	for _, entry in ipairs(types or {}) do
+		for _ = 1, entry.count do
+			if #tiles >= count then
+				return tiles
+			end
+			table.insert(tiles, entry.tile or false)
+		end
+	end
+	return tiles
+end
+
+function CargoTower:update(count, capacity, unlimited, station, types, level)
 	local visibleCount = math.clamp(count, 0, MAX_VISIBLE)
+	local tiles = slotTiles(types, visibleCount)
 	if visibleCount == 0 and #self.cubes >= 5 and station then
 		self:_sell(station)
 	end
@@ -63,8 +79,6 @@ function CargoTower:update(count, capacity, unlimited, station)
 		cube.Name = "ResourceCube"
 		cube.Size = Vector3.one * CUBE * 0.95
 		cube.Material = Enum.Material.SmoothPlastic
-		-- TODO v1.6: use the batch types for colors and animate field pile drop/pickup.
-		cube.Color = NEUTRAL
 		cube.Anchored = true
 		cube.CanCollide = false
 		cube.CanQuery = false
@@ -76,6 +90,14 @@ function CargoTower:update(count, capacity, unlimited, station)
 		)
 		cube.Parent = self.stack
 		self.cubes[index] = cube
+	end
+	for index, cube in ipairs(self.cubes) do
+		local tile = tiles[index] or false
+		if cube:GetAttribute("Tile") ~= tile or not cube:GetAttribute("Colored") then
+			cube.Color = if tile then ResourcePalette(level, tile, self.random) else NEUTRAL
+			cube:SetAttribute("Tile", tile)
+			cube:SetAttribute("Colored", true)
+		end
 	end
 	self.highlight.Enabled = not unlimited and capacity > 0 and count >= capacity
 end
