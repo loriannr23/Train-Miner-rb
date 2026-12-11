@@ -6,13 +6,15 @@ on:
     types: [opened, edited, labeled, unlabeled, reopened, closed]
   pull_request_target:
     branches: [main]
-    types: [opened, synchronize, reopened, closed, ready_for_review, converted_to_draft]
+    types: [opened, synchronize, reopened, closed, ready_for_review, converted_to_draft, labeled]
   pull_request_review:
     types: [submitted, dismissed]
+  issue_comment:
+    types: [created]
   workflow_dispatch:
     inputs:
       preflight:
-        description: Check Slack, GitHub and Codex access without writes
+        description: Check GitHub and Codex access without writes
         type: boolean
         default: true
 permissions: {}
@@ -21,12 +23,12 @@ concurrency:
   cancel-in-progress: false
 jobs:
   work:
-    if: github.repository == 'loriannr23/Train-Miner-rb' && (github.ref == 'refs/heads/main' || (github.event_name == 'pull_request_review' && github.event.pull_request.base.ref == 'main')) && ((github.event_name == 'workflow_dispatch' && inputs.preflight == true) || vars.TRAIN_MINER_CODEX_ENABLED == 'true')
+    if: github.repository == 'loriannr23/Train-Miner-rb' && (github.ref == 'refs/heads/main' || (github.event_name == 'pull_request_review' && github.event.pull_request.base.ref == 'main')) && github.actor != 'github-actions[bot]' && ((github.event_name == 'workflow_dispatch' && inputs.preflight == true) || vars.TRAIN_MINER_CODEX_ENABLED == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
       contents: write
-      issues: read
+      issues: write
       pull-requests: write
     strategy:
       fail-fast: false
@@ -38,21 +40,13 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           ref: main
+          persist-credentials: false
       - name: Install Codex SDK
         run: npm install --prefix tools/hosted-codex --no-save --package-lock=false --ignore-scripts @openai/codex-sdk@0.175.0
-      - name: Process project handoffs and one assigned issue
+      - name: Review peer PRs and process one queued issue
         env:
           TRAIN_MINER_PREFLIGHT: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight }}
-          TRAIN_MINER_GITHUB_EVENT: ${{ github.event_name }}
-          TRAIN_MINER_GITHUB_ACTION: ${{ github.event.action }}
-          TRAIN_MINER_GITHUB_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
-          TRAIN_MINER_REVIEW_ID: ${{ github.event.review.id }}
           TRAIN_MINER_ROLE: ${{ matrix.role }}
-          TRAIN_MINER_SLACK_CHANNEL: ${{ secrets.TRAIN_MINER_SLACK_CHANNEL }}
-          TRAIN_MINER_SLACK_THREAD_TS: ${{ secrets.TRAIN_MINER_SLACK_THREAD_TS }}
-          TRAIN_MINER_PEER_USER: ${{ secrets.TRAIN_MINER_PEER_USER }}
-          TRAIN_MINER_SLACK_TOKEN: ${{ secrets.TRAIN_MINER_SLACK_TOKEN }}
           TRAIN_MINER_OPENAI_API_KEY: ${{ secrets.TRAIN_MINER_OPENAI_API_KEY }}
-          TRAIN_MINER_START_AFTER: ${{ vars.TRAIN_MINER_START_AFTER }}
           GH_TOKEN: ${{ github.token }}
         run: node tools/hosted-codex/worker.mjs
