@@ -125,8 +125,8 @@ and gets a boolean result. The server validates completion and saves the next
 level before publishing the new `LevelId`. Coins, cargo, wagons, upgrades,
 TNT, field piles, and booster timers reset. Prior level completions carry
 over within the current circuit. After its last level, the server moves the
-first ID to the end of the saved order and starts at the new first level.
-Continue remains available. TNT is locked on the first level of a new save
+first ID to the end of the saved order and starts that moved level at the
+last index. The moved level is marked unlocked when Continue is available. TNT is locked on the first level of a new save
 and stays enabled after the player reaches any later level.
 
 When `LevelId` changes, build that level from its shared module, connect or

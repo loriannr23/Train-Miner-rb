@@ -22,6 +22,7 @@ local TrackGrowth = require(shared.TrackGrowth)
 local Boosters = require(shared.Boosters)
 local SaveData = require(script.Parent.SaveData)
 local SaveStore = require(script.Parent.SaveStore)
+local LevelProgression = require(script.Parent.LevelProgression)
 
 local drive = root:WaitForChild("Drive")
 local buyUpgrade = root:WaitForChild("BuyUpgrade")
@@ -287,28 +288,15 @@ local function newRun(index, order, tntEnabled)
 	return state
 end
 
-local function nextLevel(state)
-	return state.levelOrder[state.levelIndex + 1] or state.levelOrder[2]
-end
-
 local function publishProgress(player, state)
 	local complete = state.remaining == 0
-	local levelStates = {}
-	for index, id in ipairs(state.levelOrder) do
-		if index < state.levelIndex or (index == state.levelIndex and complete) then
-			levelStates[id] = "completed"
-		elseif index == state.levelIndex or (complete and index == state.levelIndex + 1) then
-			levelStates[id] = "unlocked"
-		else
-			levelStates[id] = "locked"
-		end
-	end
+	local levelStates = LevelProgression.states(state.levelOrder, state.levelIndex, complete)
 	local current = state.levelOrder[state.levelIndex]
 	player:SetAttribute("LevelOrder", HttpService:JSONEncode(state.levelOrder))
 	player:SetAttribute("LevelStates", HttpService:JSONEncode(levelStates))
 	player:SetAttribute("CurrentLevel", current)
 	player:SetAttribute("LevelId", current)
-	player:SetAttribute("NextLevelId", nextLevel(state))
+	player:SetAttribute("NextLevelId", LevelProgression.nextId(state.levelOrder, state.levelIndex))
 	player:SetAttribute("CompletedLevelCount", state.levelIndex - (if complete then 0 else 1))
 	player:SetAttribute("LevelComplete", complete)
 end
@@ -370,7 +358,7 @@ local function join(player)
 		return
 	end
 	local state = newRun(index, order, data.tnt_enabled)
-	state.awaitingBoard = order[index] ~= "Meadow"
+	state.awaitingBoard = index ~= 1 or order[index] ~= "Meadow"
 	state.saveKey = key
 	state.saveToken = token
 	state.leaseUntil = record.session.expires
@@ -735,12 +723,7 @@ advanceLevel.OnServerInvoke = function(player, completedLevel)
 	end
 
 	state.transitioning = true
-	local order = table.clone(state.levelOrder)
-	local index = state.levelIndex + 1
-	if index > #order then
-		table.insert(order, table.remove(order, 1))
-		index = 1
-	end
+	local order, index = LevelProgression.advance(state.levelOrder, state.levelIndex)
 	local nextRun = newRun(index, order, state.tntEnabled)
 	local record = saves:save(state.saveKey, state.saveToken, SaveData.capture(nextRun), false)
 	if not record then
