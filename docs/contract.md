@@ -1,4 +1,4 @@
-# TrainMiner client/server contract v1.4
+# TrainMiner client/server contract v1.5
 
 The public instances are direct children of `ReplicatedStorage.TrainMiner`.
 Clients should use `WaitForChild` for the folder and its remotes.
@@ -71,7 +71,7 @@ back. `speed` is tiles per second and `serverTime` is sampled with
 `workspace:GetServerTimeNow()`. The server sends snapshots at about 10 Hz
 while moving and sends a final snapshot with zero speed when it stops.
 
-## Boosters (contract v1.4)
+## Boosters (contract v1.5)
 
 `ActivateBooster` is a RemoteFunction. Invoke it with `Damage`, `Money`,
 `Capacity`, `ExtraWagons`, or `TNT`. It returns true when the action
@@ -109,3 +109,28 @@ Connect `TileChanged` along with `TrackChanged` and `TrainState` before
 requesting the initial snapshot. The snapshot replays damaged and depleted
 resource cells. Clients that rebuild can request it again, at most once per
 second. Boosters start with fresh timers.
+
+## Level progression (contract v1.5)
+
+The server publishes `LevelId`, `CurrentLevel` (same ID), `NextLevelId`,
+`LevelComplete`, and `CompletedLevelCount`. `LevelOrder` is a JSON array
+of IDs and `LevelStates` is a JSON object mapping IDs to `locked`,
+`unlocked` or `completed`. The initial order is
+`Meadow`, `Desert`, `North_Land`, `Beach`, `Magic_Forest`,
+`Bamboo_Forest`, and `Volcanic_Plateau`. Each has a matching shared module.
+`AddWagonTier` is the level of the next saw wagon purchased via ADD.
+
+When all resources have been cleared, show the finish screen. Continue invokes `AdvanceLevel:InvokeServer(LevelId)`
+and gets a boolean result. The server validates completion and saves the next
+level before publishing the new `LevelId`. Coins, cargo, wagons, upgrades,
+TNT, field piles, and booster timers reset. Prior level completions carry
+over within the current circuit. After its last level, the server moves the
+first ID to the end of the saved order and starts that moved level at the
+last index. The moved level is marked unlocked when Continue is available. TNT is locked on the first level of a new save
+and stays enabled after the player reaches any later level.
+
+When `LevelId` changes, build that level from its shared module, connect or
+retain the snapshot handlers, and request `TrackChanged:FireServer(LevelId)`.
+The server waits for the matching request before accepting motion on the new
+board. `TrackChanged.OnClientEvent(cells, levelId)` labels the matching track.
+Meadow clients may continue sending a request without an argument.

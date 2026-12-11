@@ -18,7 +18,9 @@ return function()
 	end
 	local saves = SaveStore.new(store, function() return clock end, function() end)
 
-	assert(saves:acquire("42", "first").session.token == "first")
+	record = { version = 1, data = { balance = 75 } }
+	local migrated = saves:acquire("42", "first")
+	assert(migrated.version == 2 and migrated.data.balance == 75 and migrated.session.token == "first")
 	assert(not saves:acquire("42", "other"))
 	failures = 2
 	assert(saves:save("42", "first", { balance = 125 }, false).data.balance == 125)

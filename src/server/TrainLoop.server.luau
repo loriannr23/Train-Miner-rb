@@ -6,15 +6,28 @@ local root = ReplicatedStorage:WaitForChild("TrainMiner")
 local shared = root:WaitForChild("Shared")
 local Config = require(shared.Config)
 local Rules = require(shared.Rules)
-local Meadow = require(shared.Levels.Meadow)
+local levels = shared:WaitForChild("Levels")
+local defaultLevelOrder = { "Meadow", "Desert", "North_Land", "Beach", "Magic_Forest", "Bamboo_Forest", "Volcanic_Plateau" }
+local worlds = {}
+local levelCentres = {
+	Meadow = 30,
+	Desert = 31,
+	North_Land = 32,
+	Beach = 34,
+	Magic_Forest = 36,
+	Bamboo_Forest = 38,
+	Volcanic_Plateau = 39,
+}
 local TrackGrowth = require(shared.TrackGrowth)
 local Boosters = require(shared.Boosters)
 local SaveData = require(script.Parent.SaveData)
 local SaveStore = require(script.Parent.SaveStore)
+local LevelProgression = require(script.Parent.LevelProgression)
 
 local drive = root:WaitForChild("Drive")
 local buyUpgrade = root:WaitForChild("BuyUpgrade")
 local activateBooster = root:WaitForChild("ActivateBooster")
+local advanceLevel = root:WaitForChild("AdvanceLevel")
 local tileChanged = root:WaitForChild("TileChanged")
 
 local trainState = root:WaitForChild("TrainState")
@@ -39,7 +52,6 @@ end
 local saves = SaveStore.new(dataStore, os.time, task.wait)
 
 local snapshotInterval = 0.1
-local meadowCentre = { x = 30, y = 30 }
 local states = {}
 local joining = {}
 local readyRequests = {}
@@ -52,47 +64,54 @@ local prices = {
 	Capacity = Config.capacityPrices,
 }
 
-local function cellKey(x, y)
-	return y * Meadow.gridSize.x + x
+local function cellKey(state, x, y)
+	return y * state.world.data.gridSize.x + x
 end
 
--- Follow the rectangle clockwise from the first cell in the contract.
-local function meadowTrack()
-	local cells = {}
-	for _, tile in ipairs(Meadow.levelLayout) do
-		if tile.id == 1 then
-			table.insert(cells, { x = tile.x, y = tile.y })
+local function getWorld(id)
+	if worlds[id] then
+		return worlds[id]
+	end
+	local data = require(levels:WaitForChild(id))
+	local width = data.gridSize.x
+	local world = {
+		data = data,
+		centre = { x = levelCentres[id], y = levelCentres[id] },
+		track = {},
+		empty = {},
+	}
+	local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
+	for _, cell in ipairs(data.levelLayout) do
+		if cell.id == 1 then
+			table.insert(world.track, { x = cell.x, y = cell.y })
+			minX, minY = math.min(minX, cell.x), math.min(minY, cell.y)
+			maxX, maxY = math.max(maxX, cell.x), math.max(maxY, cell.y)
+		elseif cell.id == 0 then
+			world.empty[cell.y * width + cell.x] = true
 		end
 	end
+	local spanX, spanY = maxX - minX, maxY - minY
 	local function order(cell)
-		local x, y = cell.x - 26, cell.y - 27
-		if y == 0 then
-			return x
-		elseif x == 7 then
-			return 7 + y
-		elseif y == 7 then
-			return 21 - x
+		if cell.y == minY then
+			return cell.x - minX
+		elseif cell.x == maxX then
+			return spanX + cell.y - minY
+		elseif cell.y == maxY then
+			return spanX + spanY + maxX - cell.x
 		end
-		return 28 - y
+		return 2 * spanX + spanY + maxY - cell.y
 	end
-	table.sort(cells, function(a, b)
+	table.sort(world.track, function(a, b)
 		return order(a) < order(b)
 	end)
-	return cells
+	worlds[id] = world
+	return world
 end
 
-local initialTrack = meadowTrack()
-local emptyCells = {}
-for _, cell in ipairs(Meadow.levelLayout) do
-	if cell.id == 0 then
-		emptyCells[cellKey(cell.x, cell.y)] = true
-	end
-end
-
-local function indexTrack(track)
+local function indexTrack(state)
 	local indexed = {}
-	for index, cell in ipairs(track) do
-		indexed[cellKey(cell.x, cell.y)] = index
+	for index, cell in ipairs(state.track) do
+		indexed[cellKey(state, cell.x, cell.y)] = index
 	end
 	return indexed
 end
@@ -101,8 +120,8 @@ local function touchesTrack(state, x, y)
 	for dy = -1, 1 do
 		for dx = -1, 1 do
 			local column, row = x + dx, y + dy
-			if column >= 0 and column < Meadow.gridSize.x and row >= 0 and row < Meadow.gridSize.y
-				and state.trackIndex[cellKey(column, row)] then
+			if column >= 0 and column < state.world.data.gridSize.x and row >= 0 and row < state.world.data.gridSize.y
+				and state.trackIndex[cellKey(state, column, row)] then
 				return true
 			end
 		end
@@ -110,11 +129,11 @@ local function touchesTrack(state, x, y)
 	return false
 end
 
-local function newResources()
+local function newResources(state)
 	local resources = {}
-	for _, cell in ipairs(Meadow.resourcesLayout) do
-		local option = Meadow.levelOptions[cell.level]
-		resources[cellKey(cell.x, cell.y)] = {
+	for _, cell in ipairs(state.world.data.resourcesLayout) do
+		local option = state.world.data.levelOptions[cell.level]
+		resources[cellKey(state, cell.x, cell.y)] = {
 			x = cell.x,
 			y = cell.y,
 			hp = option.resourceDurability,
@@ -156,6 +175,7 @@ local function setUpgrades(player, state)
 		player:SetAttribute(kind .. "Price", upgradePrice(kind, state))
 	end
 	player:SetAttribute("CargoMax", Config.capacityValues[state.purchases.Capacity])
+	player:SetAttribute("AddWagonTier", state.addLevel)
 	player:SetAttribute("AddWagonProgress", state.addProgress)
 	player:SetAttribute("AddWagonStep", Rules.addWagonStep(state.addLevel))
 	player:SetAttribute("CanMerge", Rules.firstMergePair(state.levels) ~= nil)
@@ -167,7 +187,7 @@ local function sendPosition(player, state)
 end
 
 local function updateDocks(player, state)
-	state.station, state.tntBuilding = Rules.trackDocks(state.track, meadowCentre)
+	state.station, state.tntBuilding = Rules.trackDocks(state.track, state.world.centre)
 	player:SetAttribute("StationX", state.station.x)
 	player:SetAttribute("StationY", state.station.y)
 	player:SetAttribute("TNTBuildingX", state.tntBuilding.x)
@@ -175,7 +195,7 @@ local function updateDocks(player, state)
 end
 
 local function sendTrack(player, state)
-	trackChanged:FireClient(player, state.track)
+	trackChanged:FireClient(player, state.track, state.levelOrder[state.levelIndex])
 	sendPosition(player, state)
 end
 
@@ -186,9 +206,9 @@ local function sendInitialSnapshot(player, state)
 	end
 	state.lastSnapshotRequest = now
 	sendTrack(player, state)
-	for _, cell in ipairs(Meadow.resourcesLayout) do
-		local resource = state.resources[cellKey(cell.x, cell.y)]
-		local maxHp = Meadow.levelOptions[cell.level].resourceDurability
+	for _, cell in ipairs(state.world.data.resourcesLayout) do
+		local resource = state.resources[cellKey(state, cell.x, cell.y)]
+		local maxHp = state.world.data.levelOptions[cell.level].resourceDurability
 		local hp = if resource then resource.hp else 0
 		if hp ~= maxHp then
 			tileChanged:FireClient(player, cell.x, cell.y, hp, maxHp)
@@ -204,6 +224,9 @@ local function publishTimer(player, kind, timer)
 end
 
 local function eligible(state, kind)
+	if kind == "TNT" then
+		return state.tntEnabled
+	end
 	if kind ~= "ExtraWagons" then
 		return true
 	end
@@ -227,6 +250,72 @@ local function advanceBoosters(player, state, now)
 	end
 end
 
+local function newRun(index, order, tntEnabled)
+	local world = getWorld(order[index])
+	local state = {
+		world = world,
+		levelIndex = index,
+		levelOrder = order,
+		tntEnabled = index > 1 or tntEnabled == true,
+		track = world.track,
+		cleared = {},
+		trackDirty = false,
+		piles = {},
+		levels = {},
+		rewarded = {},
+		rewardedCount = 0,
+		wagonSerial = 0,
+		boosters = {},
+		tntCount = 0,
+		inRange = {},
+		purchases = { AddWagon = 0, Merge = 0, Speed = 0, Capacity = 0 },
+		addLevel = 1,
+		highestWagonLevel = 1,
+		addProgress = 0,
+		coins = 0,
+		cargo = 0,
+		cargoValue = 0,
+		remaining = #world.data.resourcesLayout,
+		distance = 0,
+		speed = 0,
+		holding = false,
+		snapshotElapsed = 0,
+		lastSnapshotRequest = -math.huge,
+	}
+	state.trackIndex = indexTrack(state)
+	state.resources = newResources(state)
+	addWagon(state, 1)
+	return state
+end
+
+local function publishProgress(player, state)
+	local complete = state.remaining == 0
+	local levelStates = LevelProgression.states(state.levelOrder, state.levelIndex, complete)
+	local current = state.levelOrder[state.levelIndex]
+	player:SetAttribute("LevelOrder", HttpService:JSONEncode(state.levelOrder))
+	player:SetAttribute("LevelStates", HttpService:JSONEncode(levelStates))
+	player:SetAttribute("CurrentLevel", current)
+	player:SetAttribute("LevelId", current)
+	player:SetAttribute("NextLevelId", LevelProgression.nextId(state.levelOrder, state.levelIndex))
+	player:SetAttribute("CompletedLevelCount", state.levelIndex - (if complete then 0 else 1))
+	player:SetAttribute("LevelComplete", complete)
+end
+
+local function publishRun(player, state)
+	publishProgress(player, state)
+	player:SetAttribute("TNTCount", state.tntCount)
+	local now = workspace:GetServerTimeNow()
+	for kind in pairs(Boosters.kinds) do
+		local unlocked = eligible(state, kind)
+		local timer = { state = if unlocked then "COOLDOWN" else "LOCKED", untilTime = if unlocked then now + 120 else 0 }
+		state.boosters[kind] = timer
+		publishTimer(player, kind, timer)
+	end
+	setEconomy(player, state)
+	setUpgrades(player, state)
+	updateDocks(player, state)
+end
+
 local function join(player)
 	if closing or states[player] or joining[player] then
 		return
@@ -248,92 +337,81 @@ local function join(player)
 		return
 	end
 
-	local state = {
-		track = initialTrack,
-		trackIndex = indexTrack(initialTrack),
-		cleared = {},
-		trackDirty = false,
-		resources = newResources(),
-		piles = {},
-		levels = {},
-		rewarded = {},
-		rewardedCount = 0,
-		wagonSerial = 0,
-		boosters = {},
-		tntCount = 0,
-		inRange = {},
-		purchases = { AddWagon = 0, Merge = 0, Speed = 0, Capacity = 0 },
-		addLevel = 1,
-		highestWagonLevel = 1,
-		addProgress = 0,
-		coins = 0,
-		cargo = 0,
-		cargoValue = 0,
-		remaining = #Meadow.resourcesLayout,
-		distance = 0,
-		speed = 0,
-		holding = false,
-		snapshotElapsed = 0,
-		lastSnapshotRequest = -math.huge,
-		saveKey = key,
-		saveToken = token,
-		leaseUntil = record.session.expires,
-		nextSave = os.time() + 15 + player.UserId % 15,
-	}
+	local data = if type(record.data) == "table" then record.data else {}
+	local index = if data.level_index ~= nil then data.level_index else 1
+	local order = if data.level_order ~= nil then data.level_order else table.clone(defaultLevelOrder)
+	local validOrder = type(order) == "table" and #order == #defaultLevelOrder
+	local seen = {}
+	if validOrder then
+		for _, id in ipairs(order) do
+			if type(id) ~= "string" or not levelCentres[id] or seen[id] then
+				validOrder = false
+				break
+			end
+			seen[id] = true
+		end
+	end
+	if not validOrder or type(index) ~= "number" or index % 1 ~= 0 or not order[index] then
+		saves:save(key, token, record.data, true)
+		joining[player] = nil
+		player:Kick("Your saved level could not be loaded.")
+		return
+	end
+	local state = newRun(index, order, data.tnt_enabled)
+	state.awaitingBoard = index ~= 1 or order[index] ~= "Meadow"
+	state.saveKey = key
+	state.saveToken = token
+	state.leaseUntil = record.session.expires
+	state.nextSave = os.time() + 15 + player.UserId % 15
 	if record.data ~= nil then
-		local ok = pcall(SaveData.restore, state, record.data, Meadow.gridSize)
+		local ok = pcall(SaveData.restore, state, record.data, state.world.data.gridSize)
 		if not ok then
 			saves:save(key, token, record.data, true)
 			joining[player] = nil
 			player:Kick("Your Meadow save needs attention before it can be loaded.")
 			return
 		end
-		state.trackIndex = indexTrack(state.track)
-	else
-		addWagon(state, 1)
+		state.trackIndex = indexTrack(state)
 	end
 
 	joining[player] = nil
-	local now = workspace:GetServerTimeNow()
-	for kind in pairs(Boosters.kinds) do
-		local unlocked = eligible(state, kind)
-		local timer = { state = if unlocked then "COOLDOWN" else "LOCKED", untilTime = if unlocked then now + 120 else 0 }
-		state.boosters[kind] = timer
-		publishTimer(player, kind, timer)
-	end
-	player:SetAttribute("TNTCount", state.tntCount)
-	player:SetAttribute("LevelComplete", state.remaining == 0)
 	states[player] = state
-	setEconomy(player, state)
-	setUpgrades(player, state)
-	updateDocks(player, state)
-	if readyRequests[player] then
+	publishRun(player, state)
+	if readyRequests[player] == state.levelOrder[state.levelIndex] then
 		readyRequests[player] = nil
+		state.awaitingBoard = false
 		sendInitialSnapshot(player, state)
 	else
 		sendTrack(player, state)
 	end
 end
 
-trackChanged.OnServerEvent:Connect(function(player)
+trackChanged.OnServerEvent:Connect(function(player, levelId)
+	if levelId ~= nil and type(levelId) ~= "string" then
+		return
+	end
+	levelId = levelId or "Meadow"
 	local state = states[player]
 	if state then
-		sendInitialSnapshot(player, state)
+		if levelId == state.levelOrder[state.levelIndex] and not state.transitioning then
+			state.awaitingBoard = false
+			sendInitialSnapshot(player, state)
+		end
 	else
-		readyRequests[player] = true
+		readyRequests[player] = levelId
 	end
 end)
 
 drive.OnServerEvent:Connect(function(player, holding)
 	local state = states[player]
-	if state and type(holding) == "boolean" then
+	if state and not state.awaitingBoard and state.remaining > 0 and type(holding) == "boolean" then
 		state.holding = holding
 	end
 end)
 
 buyUpgrade.OnServerInvoke = function(player, kind)
 	local state = states[player]
-	if not state or type(kind) ~= "string" or not prices[kind] then
+	if not state or state.awaitingBoard or state.remaining == 0 or type(kind) ~= "string" or not prices[kind] then
 		return false
 	end
 
@@ -382,7 +460,9 @@ local function clearResource(player, state, key, resource)
 	state.cleared[key] = { x = resource.x, y = resource.y }
 	state.remaining -= 1
 	if state.remaining == 0 then
-		player:SetAttribute("LevelComplete", true)
+		state.holding = false
+		state.speed = 0
+		publishProgress(player, state)
 	end
 end
 
@@ -395,7 +475,7 @@ local function hitResource(player, state, resource, key, x, y, damage, dropCell)
 	resource.dropped += cubes
 	state.coins += coins
 	if cubes > 0 then
-		local pileKey = cellKey(dropCell.x, dropCell.y)
+		local pileKey = cellKey(state, dropCell.x, dropCell.y)
 		local pile = state.piles[pileKey]
 		if not pile then
 			pile = {}
@@ -416,10 +496,10 @@ local function updateSaws(player, state, locomotiveCell)
 		local cell = trackCell(state, locomotiveCell - index - 1)
 		local before = state.inRange[index]
 		local current = {}
-		for y = math.max(0, cell.y - 1), math.min(Meadow.gridSize.y - 1, cell.y + 1) do
-			for x = math.max(0, cell.x - 1), math.min(Meadow.gridSize.x - 1, cell.x + 1) do
+		for y = math.max(0, cell.y - 1), math.min(state.world.data.gridSize.y - 1, cell.y + 1) do
+			for x = math.max(0, cell.x - 1), math.min(state.world.data.gridSize.x - 1, cell.x + 1) do
 				if x ~= cell.x or y ~= cell.y then
-					local key = cellKey(x, y)
+					local key = cellKey(state, x, y)
 					local resource = state.resources[key]
 					if resource then
 						current[key] = true
@@ -436,7 +516,7 @@ end
 
 local function updateCargo(state, locomotiveCell)
 	local cell = trackCell(state, locomotiveCell - 1)
-	local key = cellKey(cell.x, cell.y)
+	local key = cellKey(state, cell.x, cell.y)
 	local pile = state.piles[key]
 	local capacity = if state.boosters.Capacity.state == "ACTIVE" then math.huge else Config.capacityValues[state.purchases.Capacity]
 	if pile then
@@ -472,21 +552,24 @@ end
 local function growTrack(player, state)
 	state.trackDirty = false
 	local open = table.clone(state.cleared)
-	local obstacles = table.clone(emptyCells)
+	local obstacles = table.clone(state.world.empty)
 	for _, cell in ipairs(state.track) do
-		open[cellKey(cell.x, cell.y)] = cell
+		open[cellKey(state, cell.x, cell.y)] = cell
 	end
 	for key in pairs(state.resources) do
 		obstacles[key] = true
 	end
 
-	local track = TrackGrowth.findPath(open, obstacles, Meadow.gridSize)
+	local track = TrackGrowth.findPath(open, obstacles, state.world.data.gridSize)
 	if not track or #state.levels > math.floor(0.8 * #track) then
 		return false
 	end
-	local newIndex = indexTrack(track)
+	local newIndex = {}
+	for index, cell in ipairs(track) do
+		newIndex[cellKey(state, cell.x, cell.y)] = index
+	end
 	if #track == #state.track then
-		local start = newIndex[cellKey(state.track[1].x, state.track[1].y)]
+		local start = newIndex[cellKey(state, state.track[1].x, state.track[1].y)]
 		if start then
 			local same = true
 			for index, cell in ipairs(state.track) do
@@ -542,14 +625,14 @@ end
 
 activateBooster.OnServerInvoke = function(player, kind)
 	local state = states[player]
-	if not state or type(kind) ~= "string" or not Boosters.kinds[kind] then
+	if not state or state.awaitingBoard or state.remaining == 0 or type(kind) ~= "string" or not Boosters.kinds[kind] then
 		return false
 	end
 	local now = workspace:GetServerTimeNow()
 	advanceBoosters(player, state, now)
 	local timer = state.boosters[kind]
 	if kind == "TNT" then
-		if state.tntCount == 0 or state.remaining == 0 then
+		if not state.tntEnabled or state.tntCount == 0 or state.remaining == 0 then
 			return false
 		end
 		local index = math.floor(state.distance)
@@ -557,7 +640,7 @@ activateBooster.OnServerInvoke = function(player, kind)
 		local nextCell = trackCell(state, index + 1)
 		local x = cell.x + 2 * (nextCell.y - cell.y)
 		local y = cell.y - 2 * (nextCell.x - cell.x)
-		local destroyed = Boosters.blast(state.resources, Meadow.gridSize, x, y)
+		local destroyed = Boosters.blast(state.resources, state.world.data.gridSize, x, y)
 		for key in pairs(destroyed) do
 			local resource = state.resources[key]
 			clearResource(player, state, key, resource)
@@ -565,7 +648,11 @@ activateBooster.OnServerInvoke = function(player, kind)
 		end
 		state.tntCount -= 1
 		player:SetAttribute("TNTCount", state.tntCount)
-		growTrack(player, state)
+		if state.remaining == 0 then
+			sendPosition(player, state)
+		else
+			growTrack(player, state)
+		end
 		return true
 	end
 
@@ -586,6 +673,9 @@ activateBooster.OnServerInvoke = function(player, kind)
 end
 
 local function step(player, state, dt, now)
+	if state.remaining == 0 or state.awaitingBoard then
+		return
+	end
 	advanceBoosters(player, state, now)
 	local priorSpeed = state.speed
 	local maximum = Rules.maxSpeed(state.purchases.Speed, #state.levels)
@@ -600,8 +690,12 @@ local function step(player, state, dt, now)
 		updateCargo(state, cell)
 		updateSaws(player, state, cell)
 		sellCargo(state, cell)
+		if state.remaining == 0 then
+			distance = cell
+			break
+		end
 	end
-	local sold = sellCargo(state, lastCell)
+	local sold = sellCargo(state, math.floor(distance))
 	state.distance = distance % #state.track
 	if priorSpeed > 0 and state.speed == 0 then
 		collectTnt(player, state, now)
@@ -612,13 +706,42 @@ local function step(player, state, dt, now)
 	if state.speed > 0 then
 		state.snapshotElapsed += dt
 	end
-	if state.trackDirty and growTrack(player, state) then
+	if state.remaining > 0 and state.trackDirty and growTrack(player, state) then
 		return
 	end
 	if state.snapshotElapsed >= snapshotInterval or (priorSpeed > 0 and state.speed == 0) then
 		state.snapshotElapsed = 0
 		sendPosition(player, state)
 	end
+end
+
+advanceLevel.OnServerInvoke = function(player, completedLevel)
+	local state = states[player]
+	if closing or not state or state.saving or state.transitioning or state.remaining > 0
+		or completedLevel ~= state.levelOrder[state.levelIndex] then
+		return false
+	end
+
+	state.transitioning = true
+	local order, index = LevelProgression.advance(state.levelOrder, state.levelIndex)
+	local nextRun = newRun(index, order, state.tntEnabled)
+	local record = saves:save(state.saveKey, state.saveToken, SaveData.capture(nextRun), false)
+	if not record then
+		state.transitioning = false
+		return false
+	end
+
+	for key, value in pairs(nextRun) do
+		state[key] = value
+	end
+	state.awaitingBoard = true
+	state.leaseUntil = record.session.expires
+	state.nextSave = os.time() + 30
+	state.transitioning = false
+	if states[player] == state then
+		publishRun(player, state)
+	end
+	return true
 end
 
 local function flush(player)
@@ -629,7 +752,7 @@ local function flush(player)
 	end
 	flushes[player] = true
 	states[player] = nil
-	while state.saving do
+	while state.saving or state.transitioning do
 		task.wait()
 	end
 	local _, reason = saves:save(state.saveKey, state.saveToken, SaveData.capture(state), true)
@@ -668,7 +791,7 @@ RunService.Heartbeat:Connect(function(dt)
 			continue
 		end
 		step(player, state, math.min(dt, 0.1), now)
-		if saveTime >= state.nextSave and not state.saving then
+		if saveTime >= state.nextSave and not state.saving and not state.transitioning then
 			state.saving = true
 			local snapshot = SaveData.capture(state)
 			task.spawn(function()
