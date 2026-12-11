@@ -23,6 +23,9 @@
         "ActivateBooster": {
           "$className": "RemoteFunction"
         },
+        "AdvanceLevel": {
+          "$className": "RemoteFunction"
+        },
         "Shared": {
           "$path": "src/shared"
         }

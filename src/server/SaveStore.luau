@@ -23,7 +23,7 @@ function SaveStore:acquire(key, token)
 	local value, reason = self:update(key, function(record)
 		local now = self.clock()
 		if record then
-			if type(record) ~= "table" or record.version ~= 1 then
+			if type(record) ~= "table" or (record.version ~= 1 and record.version ~= 2) then
 				return nil
 			end
 			if record.session and record.session.token ~= token and record.session.expires > now then
@@ -31,7 +31,7 @@ function SaveStore:acquire(key, token)
 			end
 		end
 		return {
-			version = 1,
+			version = 2,
 			data = if record then record.data else nil,
 			session = { token = token, expires = now + SaveStore.leaseSeconds },
 		}
@@ -50,7 +50,7 @@ function SaveStore:save(key, token, data, release)
 			return nil
 		end
 		return {
-			version = 1,
+			version = 2,
 			data = data,
 			session = if release then nil else { token = token, expires = now + SaveStore.leaseSeconds },
 		}

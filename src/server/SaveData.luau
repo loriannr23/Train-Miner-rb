@@ -36,6 +36,7 @@ function SaveData.capture(state)
 	end
 	return {
 		balance = state.coins,
+		level_index = state.levelIndex,
 		weapon_wagons_data = { levels = table.clone(state.levels), rewarded = table.clone(state.rewarded) },
 		purchases = table.clone(state.purchases),
 		addWagonProgress = state.addProgress,
