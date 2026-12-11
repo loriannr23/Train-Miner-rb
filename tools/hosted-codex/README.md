@@ -1,17 +1,19 @@
 # Hosted Codex workers
 
-A GitHub-hosted runner runs split gameplay and asset roles on issue, pull request and review events and on a five-minute schedule for Slack. GitHub can delay scheduled runs, and a running job may delay the next check. The workflow always checks out main, including on events from fork pull requests. Both roles use the Codex SDK. The gameplay role reads Cedric's latest replies, posts relevant coordination in the approved Slack thread, and reports new PR heads or state changes there. Both roles can take one labeled issue per run and open a draft PR. Workers ask Codex to delegate independent checks when subagents are available. The asset role is an SDK worker for source assets and does not inherit Cedric's desktop, Blender, Sculta or Higgsfield setup.
+GitHub is the project queue and communication surface. The runner reacts to issue, comment, pull request and review events. A scheduled run picks up work missed by an event, including PRs opened with the workflow token. GitHub can delay scheduled jobs.
 
-Figma MCP in an interactive Codex chat uses separate Figma authorization. A scheduled runner does not inherit that session. Keep Figma work in the interactive connection until a separately authorized hosted integration is available.
+- Gameplay owns src/ and picks up issues labeled codex-gameplay. Assets owns Assets/Blender/ and picks up issues labeled codex-assets.
+- An issue needs exactly one role label, an author associated with the project, and no blocked label. Keep one implementable task per issue. Workers announce ownership in the issue and propose changes in a draft PR.
+- The other role reviews worker PRs. For a collaborator's existing PR, use review-codex-gameplay or review-codex-assets to request a review. Each role reviews a revision once. A new commit is reviewed separately. Independent subagent checks are requested when available.
+- Public comments contain project status and review findings. Keep private material and credentials out of GitHub discussions. GitHub's token stays with the runner. Agents receive no Slack access.
+- The asset worker is a distinct cloud role. Cedric's account and desktop tools are separate. Blender rendering, Sculta, Figma, Higgsfield and Roblox Studio are outside this runner.
 
-## First activation
+## Activation
 
-1. Review and merge the workflow to the default branch. Keep the enable variable unset until access is ready.
-2. Add repository Actions secrets named TRAIN_MINER_SLACK_CHANNEL, TRAIN_MINER_SLACK_THREAD_TS and TRAIN_MINER_PEER_USER. Use the approved DM channel, its parent timestamp and Cedric's Slack user ID. Keep them in the private settings, even though the game repository is public.
-3. Add TRAIN_MINER_SLACK_TOKEN from a Slack owner-approved connection that can read the existing DM and post threaded replies. Verify access to that exact conversation. Add TRAIN_MINER_OPENAI_API_KEY from a dedicated API project with usage controls. Store credentials in Actions secrets.
-4. Set TRAIN_MINER_START_AFTER to the desired ISO 8601 UTC checkpoint. Verify the repository policy allows the runner to open draft PRs with GITHUB_TOKEN. Label implementation-ready issues with exactly one of codex-gameplay or codex-assets. Label an issue blocked to skip it. Files owned by the roles are src/ and Assets/Blender/, respectively.
-5. Run the workflow on main with preflight enabled. The preflight checks Slack thread and GitHub reads and makes one minimal Codex call. It does not send a Slack message or open a PR. Set TRAIN_MINER_CODEX_ENABLED to true after the preflight passes. Use a fresh reply from Cedric to verify the first live response remains inside the same thread.
+1. Add TRAIN_MINER_OPENAI_API_KEY in Settings → Secrets and variables → Actions → New repository secret. Use a project API key with appropriate billing controls. No Slack app, token, or identifiers are needed.
+2. Review and merge this workflow to main. Leave TRAIN_MINER_CODEX_ENABLED unset initially.
+3. On the Actions tab, run Train Miner hosted Codex with preflight enabled. It reads the repository and makes one minimal SDK call. It creates no issues, branches, comments, or PRs.
+4. Check that the repository permits GitHub Actions to create pull requests. Configure the role and review labels, add one eligible issue, then create the Actions variable TRAIN_MINER_CODEX_ENABLED with value true. Verify ownership, draft PR and peer review on GitHub.
+5. Remove the enable variable to stop future writes, or disable the workflow. Cancel an active job separately.
 
-The job never runs a PR's branch. GitHub and Slack writes come from the worker, with a fixed repository and a fixed Slack target; the role agent receives neither of those credentials. Source changes stay on agent branches for review. Remove the enable variable to stop future runs. An already running job can also be cancelled from Actions.
-
-This version coordinates PR status and works on queued issues. Review of arbitrary PR code, Studio testing and rendering assets still require a suitable execution environment. Run one labeled issue at a time per role until the setup has been verified end to end.
+The runner checks out main and treats fork diffs as data. Changes go on role branches. Maintainers review and merge. A draft's runtime and Studio validation status must be reported separately.
