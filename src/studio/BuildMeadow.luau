@@ -93,9 +93,20 @@ return function(templates, parent, level)
 		model:SetAttribute("TileX", cell.x)
 		model:SetAttribute("TileY", cell.y)
 		model:SetAttribute("TileId", cell.id)
-		if cell.id == 1 then addKerb(model, cell) end
+		if cell.id == 1 then
+			model:SetAttribute("TrackPiece", cell.model .. ":" .. cell.yaw)
+			addKerb(model, cell)
+		end
 	end
-	placeModel(station, board, "SellingStation", 30, 28.5, 0)
+	local sellingStation = placeModel(station, board, "SellingStation", 30, 28.5, 0)
+	local interior = Instance.new("Folder")
+	interior.Name = "TrackInterior"
+	interior.Parent = board
+	for _, square in ipairs(sellingStation:GetChildren()) do
+		if square:GetAttribute("BoardSurface") then
+			square.Parent = interior
+		end
+	end
 
 	local previousBoard = parent:FindFirstChild(BOARD_NAME)
 	if previousBoard then

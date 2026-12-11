@@ -4,6 +4,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local TrackMotion = require(script.Parent.TrackMotion)
+local TrackVisuals = require(script.Parent.TrackVisuals)
+local BoardDocks = require(script.Parent.BoardDocks)
+local CargoTower = require(script.Parent.CargoTower)
 local player = Players.LocalPlayer
 local root = ReplicatedStorage:WaitForChild("TrainMiner")
 local trainState = root:WaitForChild("TrainState")
@@ -25,6 +28,8 @@ local tileUpdates = {}
 local board
 local snapshotRequested = false
 local wagonDirty = true
+local boardTemplates, cargoTower
+local trackDirty = false
 
 local function wagonLevels()
 	local value = player:GetAttribute("WagonLevels")
@@ -44,6 +49,17 @@ local function setSawColors(model, level)
 			end
 		end
 	end
+end
+
+local function updateCargo()
+	if not cargoTower then return end
+	local station = board and board:FindFirstChild("SellingStation")
+	cargoTower:update(
+		player:GetAttribute("CargoCount") or 0,
+		player:GetAttribute("CargoMax") or 0,
+		player:GetAttribute("CapacityState") == "ACTIVE",
+		station
+	)
 end
 
 local function addVehicle(name, index, level)
@@ -68,6 +84,8 @@ local function syncVehicles()
 	if #vehicles == 0 then
 		addVehicle("Locomotive", 1)
 		addVehicle("CargoWagon", 2)
+		cargoTower = CargoTower.new(vehicles[2].model)
+		updateCargo()
 	end
 	wagonDirty = false
 	local levels = wagonLevels()
@@ -138,6 +156,7 @@ tileChanged.OnClientEvent:Connect(function(x, y, hp, maxHp)
 end)
 trackChanged.OnClientEvent:Connect(function(cells)
 	track = cells
+	trackDirty = true
 	snapshot = nil
 end)
 trainState.OnClientEvent:Connect(function(distance, speed, serverTime)
@@ -147,11 +166,25 @@ player:GetAttributeChangedSignal("WagonLevels"):Connect(function()
 	wagonDirty = true
 end)
 
+local function updateDocks()
+	if board and boardTemplates then BoardDocks.update(board, player, boardTemplates) end
+end
+
+for _, attribute in ipairs({"StationX", "StationY", "TNTBuildingX", "TNTBuildingY", "TNTState"}) do
+	player:GetAttributeChangedSignal(attribute):Connect(function() task.defer(updateDocks) end)
+end
+
+for _, attribute in ipairs({"CargoCount", "CargoMax", "CapacityState"}) do
+	player:GetAttributeChangedSignal(attribute):Connect(updateCargo)
+end
+
 local function connectScene()
+	boardTemplates = ReplicatedStorage:FindFirstChild("MeadowTemplates")
 	local nextTemplates = ReplicatedStorage:FindFirstChild("MeadowTrainTemplates")
 	local nextBoard = workspace:FindFirstChild("MeadowBoard")
 	if nextBoard ~= board then
 		board = nextBoard
+		trackDirty = true
 		snapshotRequested = false
 	end
 	if nextTemplates and not templates then
@@ -162,6 +195,7 @@ local function connectScene()
 		-- Initialize after a track snapshot so templates are never visible at the origin.
 	end
 	applyTileUpdates()
+	updateDocks()
 	requestSnapshot()
 end
 ReplicatedStorage.ChildAdded:Connect(connectScene)
@@ -172,7 +206,12 @@ connectScene()
 RunService:BindToRenderStep("TrainMinerVehicles", Enum.RenderPriority.Camera.Value - 1, function()
 	if not track or #track < 2 or not snapshot or not train then return end
 	if wagonDirty then syncVehicles() end
+	if trackDirty and board and boardTemplates then
+		TrackVisuals.apply(board, boardTemplates, track)
+		trackDirty = false
+	end
 	local now = workspace:GetServerTimeNow()
+	if cargoTower then cargoTower:pulse(now) end
 	local distance = TrackMotion.distance(snapshot, now)
 	local railHeight = (board and board:GetPivot().Position.Y or 0) + 0.55
 	for index, vehicle in ipairs(vehicles) do

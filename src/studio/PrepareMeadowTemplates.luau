@@ -7,6 +7,7 @@ local function ground(parent, size, position, color)
 	tile.Material = Enum.Material.SmoothPlastic
 	tile.Anchored = true
 	tile.Parent = parent
+	return tile
 end
 
 local function normalize(model, width)
@@ -92,7 +93,8 @@ return function(scene)
 	for x = 0, 5 do
 		for y = 0, 5 do
 			local grass = if (x + y) % 2 == 0 then "AFF578" else "A4F065"
-			ground(station, Vector3.new(8, 0.6, 8), Vector3.new((x - 3) * 8, -0.3, (y - 0.5) * 8), Color3.fromHex(grass))
+			local square = ground(station, Vector3.new(8, 0.6, 8), Vector3.new((x - 3) * 8, -0.3, (y - 0.5) * 8), Color3.fromHex(grass))
+			square:SetAttribute("BoardSurface", true)
 		end
 	end
 	local line = Color3.fromHex("F5FFE6")
