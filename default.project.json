@@ -14,6 +14,12 @@
         "TileChanged": {
           "$className": "RemoteEvent"
         },
+        "TrainState": {
+          "$className": "RemoteEvent"
+        },
+        "TrackChanged": {
+          "$className": "RemoteEvent"
+        },
         "Shared": {
           "$path": "src/shared"
         }
