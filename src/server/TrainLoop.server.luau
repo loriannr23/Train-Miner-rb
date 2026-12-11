@@ -1,5 +1,7 @@
 -- The server owns train movement so every client sees the same lap and resource hits.
 local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TrackRoute = require(ReplicatedStorage:WaitForChild("TrainMiner"):WaitForChild("Shared"):WaitForChild("TrackRoute"))
 local prototype = workspace:WaitForChild("TrainMinerPrototype")
 local train = prototype:WaitForChild("Train")
 local sawModule = train:WaitForChild("SawModule")
@@ -22,26 +24,23 @@ local points = {
 	Vector3.new(-18, 1.05, 11), Vector3.new(-22, 1.05, 0),
 }
 
-local function sampleLoop(distance)
-	local lengths, total = {}, 0
-	for index, point in ipairs(points) do
-		local nextPoint = points[index % #points + 1]
-		local length = (nextPoint - point).Magnitude
-		lengths[index] = length
-		total += length
-	end
-	local remaining = distance % total
-	for index, point in ipairs(points) do
-		local length = lengths[index]
-		if remaining <= length then
-			local nextPoint = points[index % #points + 1]
-			local alpha = remaining / length
-			local position = point:Lerp(nextPoint, alpha)
-			return position, (nextPoint - point).Unit, math.floor(distance / total)
+local route = assert(TrackRoute.fromPoints(points))
+local wagons = {}
+local modules = prototype:FindFirstChild("TrackModules")
+if modules then
+	local modularRoute, reason = TrackRoute.fromModules(modules)
+	if modularRoute then
+		route = modularRoute
+		local trainPivot = train:GetPivot()
+		for _, child in ipairs(train:GetChildren()) do
+			if child:IsA("Model") and child.Name:match("^WoodWagon_%d+$") then
+				local offset = trainPivot:PointToObjectSpace(child:GetPivot().Position).Z
+				table.insert(wagons, { Model = child, Offset = offset })
+			end
 		end
-		remaining -= length
+	else
+		warn("Train Miner track modules: " .. reason .. ". Using the starter route.")
 	end
-	return points[1], Vector3.xAxis, math.floor(distance / math.max(total, 1))
 end
 
 local distance = 0
@@ -49,9 +48,13 @@ local sawSpin = 0
 RunService.Heartbeat:Connect(function(deltaTime)
 	local speed = prototype:GetAttribute("TrainSpeed") or 8
 	distance += speed * deltaTime
-	local position, direction, lap = sampleLoop(distance)
-	prototype:SetAttribute("TrainLap", lap)
+	local position, direction = TrackRoute.sample(route, distance)
+	prototype:SetAttribute("TrainLap", math.floor(distance / route.Length))
 	train:PivotTo(CFrame.lookAt(position, position + direction))
+	for _, wagon in ipairs(wagons) do
+		local wagonPosition, wagonDirection = TrackRoute.sample(route, distance - wagon.Offset)
+		wagon.Model:PivotTo(CFrame.lookAt(wagonPosition, wagonPosition + wagonDirection))
+	end
 	sawSpin += deltaTime * (16 + speed * 0.4)
 	local level = prototype:GetAttribute("SawLevel") or 1
 	local radius = 1.8 + math.clamp(level - 1, 0, 6) * 0.13
