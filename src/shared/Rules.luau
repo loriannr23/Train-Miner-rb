@@ -38,8 +38,8 @@ function Rules.canSell(cargoCount, distance, areaSize)
 	return cargoCount >= 5 and distance <= 0.5 * areaSize + 2
 end
 
-function Rules.canAddWagon(sawWagonCount, trackTiles)
-	return sawWagonCount < math.min(11, math.floor(0.8 * trackTiles))
+function Rules.canAddWagon(sawWagonCount, trackTiles, rewardedCount)
+	return sawWagonCount - (rewardedCount or 0) < 11 and sawWagonCount < math.floor(0.8 * trackTiles)
 end
 
 function Rules.addWagonStep(level)

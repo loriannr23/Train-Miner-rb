@@ -8,9 +8,11 @@ local Config = require(shared.Config)
 local Rules = require(shared.Rules)
 local Meadow = require(shared.Levels.Meadow)
 local TrackGrowth = require(shared.TrackGrowth)
+local Boosters = require(shared.Boosters)
 
 local drive = root:WaitForChild("Drive")
 local buyUpgrade = root:WaitForChild("BuyUpgrade")
+local activateBooster = root:WaitForChild("ActivateBooster")
 local tileChanged = root:WaitForChild("TileChanged")
 
 local trainState = root:WaitForChild("TrainState")
@@ -100,7 +102,12 @@ local function newResources()
 	return resources
 end
 
-local function addWagon(state, level)
+local function addWagon(state, level, rewarded)
+	state.wagonSerial += 1
+	table.insert(state.rewarded, if rewarded then state.wagonSerial else false)
+	if rewarded then
+		state.rewardedCount += 1
+	end
 	table.insert(state.levels, level)
 	table.insert(state.inRange, {})
 end
@@ -140,6 +147,36 @@ local function sendTrack(player, state)
 	sendPosition(player, state)
 end
 
+local function publishTimer(player, kind, timer)
+	player:SetAttribute(kind .. "State", timer.state)
+	player:SetAttribute(kind .. "ActiveUntil", if timer.state == "ACTIVE" then timer.untilTime else 0)
+	player:SetAttribute(kind .. "ReadyAt", if timer.state == "COOLDOWN" then timer.untilTime else 0)
+end
+
+local function eligible(state, kind)
+	if kind ~= "ExtraWagons" then
+		return true
+	end
+	if state.rewardedCount >= 15 or #state.levels >= math.floor(0.8 * #state.track) then
+		return false
+	end
+	for _, level in ipairs(state.levels) do
+		if level >= 4 then
+			return true
+		end
+	end
+	return false
+end
+
+local function advanceBoosters(player, state, now)
+	for kind, offerLength in pairs(Boosters.kinds) do
+		local timer = state.boosters[kind]
+		if Boosters.advance(timer, now, eligible(state, kind), offerLength) then
+			publishTimer(player, kind, timer)
+		end
+	end
+end
+
 local function join(player)
 	if states[player] then
 		return
@@ -153,6 +190,11 @@ local function join(player)
 		resources = newResources(),
 		piles = {},
 		levels = {},
+		rewarded = {},
+		rewardedCount = 0,
+		wagonSerial = 0,
+		boosters = {},
+		tntCount = 0,
 		inRange = {},
 		purchases = { AddWagon = 0, Merge = 0, Speed = 0, Capacity = 0 },
 		addLevel = 1,
@@ -168,6 +210,14 @@ local function join(player)
 		lastSnapshotRequest = -math.huge,
 	}
 	addWagon(state, 1)
+	local now = workspace:GetServerTimeNow()
+	for kind, offerLength in pairs(Boosters.kinds) do
+		local unlocked = eligible(state, kind)
+		local timer = { state = if unlocked then "OFFER" else "LOCKED", untilTime = if unlocked then now + offerLength else 0 }
+		state.boosters[kind] = timer
+		publishTimer(player, kind, timer)
+	end
+	player:SetAttribute("TNTCount", 0)
 	states[player] = state
 	setEconomy(player, state)
 	setUpgrades(player, state)
@@ -202,7 +252,7 @@ buyUpgrade.OnServerInvoke = function(player, kind)
 	end
 
 	if kind == "AddWagon" then
-		if not Rules.canAddWagon(#state.levels, #state.track) then
+		if not Rules.canAddWagon(#state.levels, #state.track, state.rewardedCount) then
 			return false
 		end
 		addWagon(state, state.addLevel)
@@ -218,6 +268,9 @@ buyUpgrade.OnServerInvoke = function(player, kind)
 		end
 		state.levels[index] += 1
 		table.remove(state.levels, index + 1)
+		if table.remove(state.rewarded, index + 1) then
+			state.rewardedCount -= 1
+		end
 		table.remove(state.inRange, index + 1)
 	end
 
@@ -266,6 +319,7 @@ local function hitResource(player, state, resource, key, x, y, damage, dropCell)
 end
 
 local function updateSaws(player, state, locomotiveCell)
+	local multiplier = if state.boosters.Damage.state == "ACTIVE" then 3 else 1
 	for index, level in ipairs(state.levels) do
 		local cell = trackCell(state, locomotiveCell - index - 1)
 		local before = state.inRange[index]
@@ -278,7 +332,7 @@ local function updateSaws(player, state, locomotiveCell)
 					if resource then
 						current[key] = true
 						if not before[key] then
-							hitResource(player, state, resource, key, x, y, Config.sawDamageByLevel[level], cell)
+							hitResource(player, state, resource, key, x, y, Config.sawDamageByLevel[level] * multiplier, cell)
 						end
 					end
 				end
@@ -292,7 +346,7 @@ local function updateCargo(state, locomotiveCell)
 	local cell = trackCell(state, locomotiveCell - 1)
 	local key = cellKey(cell.x, cell.y)
 	local pile = state.piles[key]
-	local capacity = Config.capacityValues[state.purchases.Capacity]
+	local capacity = if state.boosters.Capacity.state == "ACTIVE" then math.huge else Config.capacityValues[state.purchases.Capacity]
 	if pile then
 		while state.cargo < capacity and #pile > 0 do
 			local batch = pile[1]
@@ -322,7 +376,8 @@ local function sellCargo(state, locomotiveDistance)
 		return false
 	end
 
-	state.coins += state.cargoValue
+	local multiplier = if state.boosters.Money.state == "ACTIVE" then 3 else 1
+	state.coins += state.cargoValue * multiplier
 	state.cargo = 0
 	state.cargoValue = 0
 	return true
@@ -340,7 +395,7 @@ local function growTrack(player, state)
 	end
 
 	local track = TrackGrowth.findPath(open, obstacles, Meadow.gridSize)
-	if not track or #state.levels > math.min(11, math.floor(0.8 * #track)) then
+	if not track or #state.levels > math.floor(0.8 * #track) then
 		return false
 	end
 	local newIndex = indexTrack(track)
@@ -380,7 +435,77 @@ local function growTrack(player, state)
 	return true
 end
 
-local function step(player, state, dt)
+local function setTimer(player, kind, timer, mode, now)
+	timer.state, timer.untilTime = mode, now + 120
+	publishTimer(player, kind, timer)
+end
+
+local function collectTnt(player, state, now)
+	local timer = state.boosters.TNT
+	if timer.state ~= "OFFER" or state.tntCount > 0 then
+		return
+	end
+	local index = math.floor(state.distance)
+	local fraction = state.distance - index
+	local cell = trackCell(state, index)
+	local nextCell = trackCell(state, index + 1)
+	local x = cell.x + (nextCell.x - cell.x) * fraction
+	local y = cell.y + (nextCell.y - cell.y) * fraction
+	local building = Boosters.building
+	if math.abs(x - building.x) <= building.radius and math.abs(y - building.y) <= building.radius then
+		state.tntCount = 2
+		player:SetAttribute("TNTCount", state.tntCount)
+		setTimer(player, "TNT", timer, "COOLDOWN", now)
+	end
+end
+
+activateBooster.OnServerInvoke = function(player, kind)
+	local state = states[player]
+	if not state or type(kind) ~= "string" or not Boosters.kinds[kind] then
+		return false
+	end
+	local now = workspace:GetServerTimeNow()
+	advanceBoosters(player, state, now)
+	local timer = state.boosters[kind]
+	if kind == "TNT" then
+		if state.tntCount == 0 or state.remaining == 0 then
+			return false
+		end
+		local index = math.floor(state.distance)
+		local cell = trackCell(state, index)
+		local nextCell = trackCell(state, index + 1)
+		local x = cell.x + 2 * (nextCell.y - cell.y)
+		local y = cell.y - 2 * (nextCell.x - cell.x)
+		local destroyed = Boosters.blast(state.resources, Meadow.gridSize, x, y)
+		for key in pairs(destroyed) do
+			local resource = state.resources[key]
+			clearResource(player, state, key, resource)
+			tileChanged:FireClient(player, resource.x, resource.y, 0, resource.option.resourceDurability)
+		end
+		state.tntCount -= 1
+		player:SetAttribute("TNTCount", state.tntCount)
+		growTrack(player, state)
+		return true
+	end
+
+	if timer.state ~= "OFFER" then
+		return false
+	end
+	if kind == "ExtraWagons" then
+		local count = math.min(5, 15 - state.rewardedCount, math.floor(0.8 * #state.track) - #state.levels)
+		for _ = 1, count do
+			addWagon(state, state.addLevel, true)
+		end
+		setUpgrades(player, state)
+		setTimer(player, kind, timer, "COOLDOWN", now)
+	else
+		setTimer(player, kind, timer, "ACTIVE", now)
+	end
+	return true
+end
+
+local function step(player, state, dt, now)
+	advanceBoosters(player, state, now)
 	local priorSpeed = state.speed
 	local maximum = Rules.maxSpeed(state.purchases.Speed, #state.levels)
 	state.speed = Rules.nextSpeed(priorSpeed, maximum, state.holding, dt)
@@ -400,6 +525,9 @@ local function step(player, state, dt)
 	end
 	local sold = sellCargo(state, distance)
 	state.distance = distance % #state.track
+	if priorSpeed > 0 and state.speed == 0 then
+		collectTnt(player, state, now)
+	end
 	if sold or firstSample <= lastSample then
 		setEconomy(player, state)
 	end
@@ -424,7 +552,8 @@ for _, player in ipairs(Players:GetPlayers()) do
 end
 
 RunService.Heartbeat:Connect(function(dt)
+	local now = workspace:GetServerTimeNow()
 	for player, state in pairs(states) do
-		step(player, state, math.min(dt, 0.1))
+		step(player, state, math.min(dt, 0.1), now)
 	end
 end)

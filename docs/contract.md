@@ -1,4 +1,4 @@
-# TrainMiner client/server contract v1.2
+# TrainMiner client/server contract v1.3
 
 The public instances are direct children of `ReplicatedStorage.TrainMiner`.
 Clients should use `WaitForChild` for the folder and its remotes.

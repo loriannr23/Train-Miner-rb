@@ -20,6 +20,9 @@
         "TrackChanged": {
           "$className": "RemoteEvent"
         },
+        "ActivateBooster": {
+          "$className": "RemoteFunction"
+        },
         "Shared": {
           "$path": "src/shared"
         }
