@@ -1,0 +1,47 @@
+{
+  "space": "Roblox design studs; +Y up, forward -Z",
+  "chassis": {
+    "CouplerIn": [
+      0,
+      1.02,
+      -4.3
+    ],
+    "CouplerOut": [
+      0,
+      1.02,
+      4.3
+    ],
+    "forward": [
+      0,
+      0,
+      -1
+    ],
+    "PayloadMount": [
+      0,
+      1.75,
+      0
+    ],
+    "halfWheelbase": 2.8
+  },
+  "payloads": {
+    "CargoPod": {
+      "mount": "PayloadMount"
+    },
+    "SawWagonMount": {
+      "mount": "PayloadMount",
+      "RotorMount": [
+        1.68,
+        1.48,
+        -0.72
+      ]
+    },
+    "SawWagonRotor": {
+      "mount": "RotorMount",
+      "rotationAxis": [
+        1,
+        0,
+        0
+      ]
+    }
+  }
+}
