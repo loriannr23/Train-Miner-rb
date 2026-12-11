@@ -9,11 +9,11 @@ local function attachment(model, name)
 	return item and item:IsA("Attachment") and item or nil
 end
 
-local function orderedChildren(parent, className, attribute)
+local function orderedChildren(parent, className, attribute, excluded)
 	local ordered = {}
 	local count = 0
 	for _, child in ipairs(parent:GetChildren()) do
-		if not child:IsA(className) then continue end
+		if not child:IsA(className) or (excluded and excluded[child]) then continue end
 		local order = child:GetAttribute(attribute)
 		if type(order) ~= "number" or order % 1 ~= 0 or order < 1 or ordered[order] then
 			return nil, ("%s needs a unique positive integer %s"):format(child.Name, attribute)
@@ -90,7 +90,11 @@ function TrackRoute.fromModules(folder)
 
 		local centerline = model:FindFirstChild("Centerline", true)
 		if centerline then
-			local samples, sampleError = orderedChildren(centerline, "Attachment", "PointOrder")
+			-- Older Studio previews put the two end connectors under Centerline as well.
+			local samples, sampleError = orderedChildren(centerline, "Attachment", "PointOrder", {
+				[entry] = true,
+				[exit] = true,
+			})
 			if not samples then return nil, model.Name .. ": " .. sampleError end
 			for _, sample in ipairs(samples) do
 				addPoint(snappedPivot * originalPivot:ToObjectSpace(sample.WorldCFrame))
