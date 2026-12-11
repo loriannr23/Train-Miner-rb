@@ -1,6 +1,6 @@
 # Hosted Codex workers
 
-A GitHub-hosted runner runs split gameplay and asset roles every 15 minutes. Both roles use the Codex SDK. The gameplay role reads Cedric's latest replies, posts relevant coordination in the approved Slack thread, and reports new PR heads or state changes there. Both roles can take one labeled issue per run and open a draft PR. Workers ask Codex to delegate independent checks when subagents are available. The asset role is an SDK worker for source assets and does not inherit Cedric's desktop, Blender, Sculta or Higgsfield setup.
+A GitHub-hosted runner runs split gameplay and asset roles on issue, pull request and review events and on a five-minute schedule for Slack. GitHub can delay scheduled runs, and a running job may delay the next check. The workflow always checks out main, including on events from fork pull requests. Both roles use the Codex SDK. The gameplay role reads Cedric's latest replies, posts relevant coordination in the approved Slack thread, and reports new PR heads or state changes there. Both roles can take one labeled issue per run and open a draft PR. Workers ask Codex to delegate independent checks when subagents are available. The asset role is an SDK worker for source assets and does not inherit Cedric's desktop, Blender, Sculta or Higgsfield setup.
 
 Figma MCP in an interactive Codex chat uses separate Figma authorization. A scheduled runner does not inherit that session. Keep Figma work in the interactive connection until a separately authorized hosted integration is available.
 
