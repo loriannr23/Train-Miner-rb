@@ -180,10 +180,11 @@ local function sendTrack(player, state)
 end
 
 local function sendInitialSnapshot(player, state)
-	if state.initialSnapshotSent then
+	local now = workspace:GetServerTimeNow()
+	if now - state.lastSnapshotRequest < 1 then
 		return
 	end
-	state.initialSnapshotSent = true
+	state.lastSnapshotRequest = now
 	sendTrack(player, state)
 	for _, cell in ipairs(Meadow.resourcesLayout) do
 		local resource = state.resources[cellKey(cell.x, cell.y)]
@@ -273,11 +274,11 @@ local function join(player)
 		speed = 0,
 		holding = false,
 		snapshotElapsed = 0,
-		initialSnapshotSent = false,
+		lastSnapshotRequest = -math.huge,
 		saveKey = key,
 		saveToken = token,
 		leaseUntil = record.session.expires,
-		nextSave = os.time() + 45 + player.UserId % 15,
+		nextSave = os.time() + 15 + player.UserId % 15,
 	}
 	if record.data ~= nil then
 		local ok = pcall(SaveData.restore, state, record.data, Meadow.gridSize)
@@ -675,7 +676,7 @@ RunService.Heartbeat:Connect(function(dt)
 				state.saving = false
 				if record then
 					state.leaseUntil = record.session.expires
-					state.nextSave = os.time() + 60
+					state.nextSave = os.time() + 30
 				elseif reason == "session lost" then
 					if states[player] == state then
 						player:Kick("Your Meadow save is in use elsewhere. Please rejoin.")

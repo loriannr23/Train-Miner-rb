@@ -107,4 +107,5 @@ charge. Tile removals use `TileChanged`.
 The server loads Meadow progress before publishing the player attributes.
 Connect `TileChanged` along with `TrackChanged` and `TrainState` before
 requesting the initial snapshot. The snapshot replays damaged and depleted
-resource cells. Boosters start with fresh timers.
+resource cells. Clients that rebuild can request it again, at most once per
+second. Boosters start with fresh timers.
