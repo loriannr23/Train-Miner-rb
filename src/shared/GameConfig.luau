@@ -45,7 +45,6 @@ Config.MergeCoinCost = 0
 Config.XpPerResource = 8
 
 Config.Buildings = {
-	{ Id = "TownBank", Label = "Wald-Bank", Cost = 250, UnlockLevel = 1, Bonus = "Münzen ×1,20", BonusType = "Coins", Multiplier = 1.20, Position = Vector3.new(-8, 1.5, -3) },
 	{ Id = "Sawmill", Label = "Pinewood-Sägewerk", Cost = 100, MaterialCost = 0, UnlockLevel = 1, Bonus = "3 Holz → 1 Brett", BonusType = "Process", Position = Vector3.new(32, 0.82, -28) },
 	{ Id = "TownBank", Label = "Wald-Bank", Cost = 250, MaterialCost = 10, UnlockLevel = 1, Bonus = "Münzen ×1,20", BonusType = "Coins", Multiplier = 1.20, Position = Vector3.new(46, 0.82, -28) },
 	{ Id = "TownGym", Label = "Lok-Fitness", Cost = 450, MaterialCost = 25, UnlockLevel = 3, Bonus = "Zugtempo ×1,15", BonusType = "Speed", Multiplier = 1.15, Position = Vector3.new(32, 0.82, -14) },
