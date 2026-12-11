@@ -5,6 +5,15 @@
     "ReplicatedStorage": {
       "TrainMiner": {
         "$className": "Folder",
+        "Drive": {
+          "$className": "RemoteEvent"
+        },
+        "BuyUpgrade": {
+          "$className": "RemoteFunction"
+        },
+        "TileChanged": {
+          "$className": "RemoteEvent"
+        },
         "Shared": {
           "$path": "src/shared"
         }
