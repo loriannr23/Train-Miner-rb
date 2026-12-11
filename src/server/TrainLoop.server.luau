@@ -4,12 +4,18 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TrackRoute = require(ReplicatedStorage:WaitForChild("TrainMiner"):WaitForChild("Shared"):WaitForChild("TrackRoute"))
 local prototype = workspace:WaitForChild("TrainMinerPrototype")
 local train = prototype:WaitForChild("Train")
-local sawModule = train:WaitForChild("SawModule")
-local blade = sawModule:WaitForChild("SawBlade")
-local hub = sawModule:WaitForChild("SawHub")
+-- Older scene snapshots can run without the separately imported saw mount.
+local sawModule = train:FindFirstChild("SawModule")
+local blade = sawModule and sawModule:FindFirstChild("SawBlade")
+local hub = sawModule and sawModule:FindFirstChild("SawHub")
+local animateSaw = blade and blade:IsA("BasePart") and hub and hub:IsA("BasePart")
 local teeth = {}
-for _, item in ipairs(sawModule:GetChildren()) do
-	if item:IsA("BasePart") and item.Name:match("^SawTooth_") then table.insert(teeth, item) end
+if animateSaw then
+	for _, item in ipairs(sawModule:GetChildren()) do
+		if item:IsA("BasePart") and item.Name:match("^SawTooth_") then
+			table.insert(teeth, item)
+		end
+	end
 end
 
 local sawColors = {
@@ -55,7 +61,8 @@ RunService.Heartbeat:Connect(function(deltaTime)
 		local wagonPosition, wagonDirection = TrackRoute.sample(route, distance - wagon.Offset)
 		wagon.Model:PivotTo(CFrame.lookAt(wagonPosition, wagonPosition + wagonDirection))
 	end
-	sawSpin += deltaTime * (16 + speed * 0.4)
+	if not animateSaw then return end
+	sawSpin = (sawSpin + deltaTime * (16 + speed * 0.4)) % (2 * math.pi)
 	local level = prototype:GetAttribute("SawLevel") or 1
 	local radius = 1.8 + math.clamp(level - 1, 0, 6) * 0.13
 	local color = sawColors[level] or sawColors[5]
@@ -68,7 +75,6 @@ RunService.Heartbeat:Connect(function(deltaTime)
 	hub.CFrame = center * spin * CFrame.new(0, 0, -0.24) * CFrame.Angles(math.pi / 2, 0, 0)
 	for index, tooth in ipairs(teeth) do
 		local angle = (index - 1) / #teeth * math.pi * 2
-		local toothAngle = angle + sawSpin
-		tooth.CFrame = center * CFrame.Angles(0, 0, sawSpin) * CFrame.new(math.cos(angle) * radius, math.sin(angle) * radius, -0.12) * CFrame.Angles(0, 0, toothAngle)
+		tooth.CFrame = center * spin * CFrame.new(math.cos(angle) * radius, math.sin(angle) * radius, -0.12) * CFrame.Angles(0, 0, angle)
 	end
 end)
