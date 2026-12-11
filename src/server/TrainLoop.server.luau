@@ -20,7 +20,7 @@ local trackChanged = root:WaitForChild("TrackChanged")
 local HttpService = game:GetService("HttpService")
 
 local snapshotInterval = 0.1
-local station = { x = 29.5, y = 30.5, areaSize = 3 }
+local meadowCentre = { x = 30, y = 30 }
 local states = {}
 local prices = {
 	AddWagon = Config.addWagonPrices,
@@ -142,6 +142,14 @@ local function sendPosition(player, state)
 	trainState:FireClient(player, state.distance % #state.track, state.speed, workspace:GetServerTimeNow())
 end
 
+local function updateDocks(player, state)
+	state.station, state.tntBuilding = Rules.trackDocks(state.track, meadowCentre)
+	player:SetAttribute("StationX", state.station.x)
+	player:SetAttribute("StationY", state.station.y)
+	player:SetAttribute("TNTBuildingX", state.tntBuilding.x)
+	player:SetAttribute("TNTBuildingY", state.tntBuilding.y)
+end
+
 local function sendTrack(player, state)
 	trackChanged:FireClient(player, state.track)
 	sendPosition(player, state)
@@ -212,9 +220,9 @@ local function join(player)
 	}
 	addWagon(state, 1)
 	local now = workspace:GetServerTimeNow()
-	for kind, offerLength in pairs(Boosters.kinds) do
+	for kind in pairs(Boosters.kinds) do
 		local unlocked = eligible(state, kind)
-		local timer = { state = if unlocked then "OFFER" else "LOCKED", untilTime = if unlocked then now + offerLength else 0 }
+		local timer = { state = if unlocked then "COOLDOWN" else "LOCKED", untilTime = if unlocked then now + 120 else 0 }
 		state.boosters[kind] = timer
 		publishTimer(player, kind, timer)
 	end
@@ -222,6 +230,7 @@ local function join(player)
 	states[player] = state
 	setEconomy(player, state)
 	setUpgrades(player, state)
+	updateDocks(player, state)
 	sendTrack(player, state)
 end
 
@@ -365,15 +374,9 @@ local function updateCargo(state, locomotiveCell)
 	end
 end
 
-local function sellCargo(state, locomotiveDistance)
-	local cargoDistance = locomotiveDistance - 1
-	local index = math.floor(cargoDistance)
-	local fraction = cargoDistance - index
-	local cell = trackCell(state, index)
-	local nextCell = trackCell(state, index + 1)
-	local dx = cell.x + (nextCell.x - cell.x) * fraction - station.x
-	local dy = cell.y + (nextCell.y - cell.y) * fraction - station.y
-	if not Rules.canSell(state.cargo, math.sqrt(dx * dx + dy * dy), station.areaSize) then
+local function sellCargo(state, locomotiveCell)
+	local cell = trackCell(state, locomotiveCell - 1)
+	if not Rules.canSell(state.cargo, cell, state.station) then
 		return false
 	end
 
@@ -432,6 +435,7 @@ local function growTrack(player, state)
 		end
 	end
 
+	updateDocks(player, state)
 	sendTrack(player, state)
 	return true
 end
@@ -446,14 +450,8 @@ local function collectTnt(player, state, now)
 	if timer.state ~= "OFFER" or state.tntCount > 0 then
 		return
 	end
-	local index = math.floor(state.distance)
-	local fraction = state.distance - index
-	local cell = trackCell(state, index)
-	local nextCell = trackCell(state, index + 1)
-	local x = cell.x + (nextCell.x - cell.x) * fraction
-	local y = cell.y + (nextCell.y - cell.y) * fraction
-	local building = Boosters.building
-	if math.abs(x - building.x) <= building.radius and math.abs(y - building.y) <= building.radius then
+	local cell = trackCell(state, math.floor(state.distance))
+	if Rules.inDockArea(cell, state.tntBuilding) then
 		state.tntCount = 2
 		player:SetAttribute("TNTCount", state.tntCount)
 		setTimer(player, "TNT", timer, "COOLDOWN", now)
@@ -511,25 +509,22 @@ local function step(player, state, dt, now)
 	local maximum = Rules.maxSpeed(state.purchases.Speed, #state.levels)
 	state.speed = Rules.nextSpeed(priorSpeed, maximum, state.holding, dt)
 	local distance = state.distance + (priorSpeed + state.speed) / 2 * dt
-	local firstSample = math.floor(state.distance * 2) + 1
+	local firstCell = math.floor(state.distance) + 1
 	if priorSpeed == 0 and state.speed > 0 then
-		firstSample = math.floor(state.distance) * 2
+		firstCell -= 1
 	end
-	local lastSample = math.floor(distance * 2)
-	for sample = firstSample, lastSample do
-		local position = sample / 2
-		if sample % 2 == 0 then
-			updateCargo(state, position)
-			updateSaws(player, state, position)
-		end
-		sellCargo(state, position)
+	local lastCell = math.floor(distance)
+	for cell = firstCell, lastCell do
+		updateCargo(state, cell)
+		updateSaws(player, state, cell)
+		sellCargo(state, cell)
 	end
-	local sold = sellCargo(state, distance)
+	local sold = sellCargo(state, lastCell)
 	state.distance = distance % #state.track
 	if priorSpeed > 0 and state.speed == 0 then
 		collectTnt(player, state, now)
 	end
-	if sold or firstSample <= lastSample then
+	if sold or firstCell <= lastCell then
 		setEconomy(player, state)
 	end
 	if state.speed > 0 then

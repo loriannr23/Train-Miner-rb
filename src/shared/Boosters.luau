@@ -1,12 +1,11 @@
 local Boosters = {}
 
 Boosters.kinds = { Damage = 120, Money = 120, Capacity = 120, ExtraWagons = 120, TNT = 180 }
-Boosters.building = { x = 29.5, y = 23.5, radius = 3.5 }
 
 function Boosters.advance(timer, now, eligible, offerLength)
 	local state, untilTime = timer.state, timer.untilTime
 	if state == "LOCKED" and eligible then
-		timer.state, timer.untilTime = "OFFER", now + offerLength
+		timer.state, timer.untilTime = "COOLDOWN", now + 120
 	elseif state == "OFFER" and not eligible then
 		timer.state, timer.untilTime = "LOCKED", 0
 	elseif now >= untilTime then
