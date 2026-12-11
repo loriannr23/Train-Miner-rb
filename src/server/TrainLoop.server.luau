@@ -7,8 +7,17 @@ local shared = root:WaitForChild("Shared")
 local Config = require(shared.Config)
 local Rules = require(shared.Rules)
 local levels = shared:WaitForChild("Levels")
-local levelOrder = { "Meadow", "Desert", "North_Land", "Beach", "Magic_Forest", "Bamboo_Forest", "Volcanic_Plateau" }
+local defaultLevelOrder = { "Meadow", "Desert", "North_Land", "Beach", "Magic_Forest", "Bamboo_Forest", "Volcanic_Plateau" }
 local worlds = {}
+local levelCentres = {
+	Meadow = 30,
+	Desert = 31,
+	North_Land = 32,
+	Beach = 34,
+	Magic_Forest = 36,
+	Bamboo_Forest = 38,
+	Volcanic_Plateau = 39,
+}
 local TrackGrowth = require(shared.TrackGrowth)
 local Boosters = require(shared.Boosters)
 local SaveData = require(script.Parent.SaveData)
@@ -58,15 +67,15 @@ local function cellKey(state, x, y)
 	return y * state.world.data.gridSize.x + x
 end
 
-local function getWorld(index)
-	if worlds[index] then
-		return worlds[index]
+local function getWorld(id)
+	if worlds[id] then
+		return worlds[id]
 	end
-	local data = require(levels:WaitForChild(levelOrder[index]))
+	local data = require(levels:WaitForChild(id))
 	local width = data.gridSize.x
 	local world = {
 		data = data,
-		centre = { x = math.floor(width / 2), y = math.floor(data.gridSize.y / 2) },
+		centre = { x = levelCentres[id], y = levelCentres[id] },
 		track = {},
 		empty = {},
 	}
@@ -94,7 +103,7 @@ local function getWorld(index)
 	table.sort(world.track, function(a, b)
 		return order(a) < order(b)
 	end)
-	worlds[index] = world
+	worlds[id] = world
 	return world
 end
 
@@ -185,7 +194,7 @@ local function updateDocks(player, state)
 end
 
 local function sendTrack(player, state)
-	trackChanged:FireClient(player, state.track, levelOrder[state.levelIndex])
+	trackChanged:FireClient(player, state.track, state.levelOrder[state.levelIndex])
 	sendPosition(player, state)
 end
 
@@ -214,6 +223,9 @@ local function publishTimer(player, kind, timer)
 end
 
 local function eligible(state, kind)
+	if kind == "TNT" then
+		return state.tntEnabled
+	end
 	if kind ~= "ExtraWagons" then
 		return true
 	end
@@ -237,11 +249,13 @@ local function advanceBoosters(player, state, now)
 	end
 end
 
-local function newRun(index)
-	local world = getWorld(index)
+local function newRun(index, order, tntEnabled)
+	local world = getWorld(order[index])
 	local state = {
 		world = world,
 		levelIndex = index,
+		levelOrder = order,
+		tntEnabled = index > 1 or tntEnabled == true,
 		track = world.track,
 		cleared = {},
 		trackDirty = false,
@@ -273,11 +287,34 @@ local function newRun(index)
 	return state
 end
 
+local function nextLevel(state)
+	return state.levelOrder[state.levelIndex + 1] or state.levelOrder[2]
+end
+
+local function publishProgress(player, state)
+	local complete = state.remaining == 0
+	local levelStates = {}
+	for index, id in ipairs(state.levelOrder) do
+		if index < state.levelIndex or (index == state.levelIndex and complete) then
+			levelStates[id] = "completed"
+		elseif index == state.levelIndex or (complete and index == state.levelIndex + 1) then
+			levelStates[id] = "unlocked"
+		else
+			levelStates[id] = "locked"
+		end
+	end
+	local current = state.levelOrder[state.levelIndex]
+	player:SetAttribute("LevelOrder", HttpService:JSONEncode(state.levelOrder))
+	player:SetAttribute("LevelStates", HttpService:JSONEncode(levelStates))
+	player:SetAttribute("CurrentLevel", current)
+	player:SetAttribute("LevelId", current)
+	player:SetAttribute("NextLevelId", nextLevel(state))
+	player:SetAttribute("CompletedLevelCount", state.levelIndex - (if complete then 0 else 1))
+	player:SetAttribute("LevelComplete", complete)
+end
+
 local function publishRun(player, state)
-	player:SetAttribute("LevelId", levelOrder[state.levelIndex])
-	player:SetAttribute("NextLevelId", levelOrder[state.levelIndex + 1])
-	player:SetAttribute("CompletedLevelCount", state.levelIndex - (if state.remaining == 0 then 0 else 1))
-	player:SetAttribute("LevelComplete", state.remaining == 0)
+	publishProgress(player, state)
 	player:SetAttribute("TNTCount", state.tntCount)
 	local now = workspace:GetServerTimeNow()
 	for kind in pairs(Boosters.kinds) do
@@ -312,15 +349,28 @@ local function join(player)
 		return
 	end
 
-	local index = if type(record.data) == "table" and record.data.level_index ~= nil then record.data.level_index else 1
-	if type(index) ~= "number" or index % 1 ~= 0 or not levelOrder[index] then
+	local data = if type(record.data) == "table" then record.data else {}
+	local index = if data.level_index ~= nil then data.level_index else 1
+	local order = if data.level_order ~= nil then data.level_order else table.clone(defaultLevelOrder)
+	local validOrder = type(order) == "table" and #order == #defaultLevelOrder
+	local seen = {}
+	if validOrder then
+		for _, id in ipairs(order) do
+			if type(id) ~= "string" or not levelCentres[id] or seen[id] then
+				validOrder = false
+				break
+			end
+			seen[id] = true
+		end
+	end
+	if not validOrder or type(index) ~= "number" or index % 1 ~= 0 or not order[index] then
 		saves:save(key, token, record.data, true)
 		joining[player] = nil
 		player:Kick("Your saved level could not be loaded.")
 		return
 	end
-	local state = newRun(index)
-	state.awaitingBoard = index ~= 1
+	local state = newRun(index, order, data.tnt_enabled)
+	state.awaitingBoard = order[index] ~= "Meadow"
 	state.saveKey = key
 	state.saveToken = token
 	state.leaseUntil = record.session.expires
@@ -339,7 +389,7 @@ local function join(player)
 	joining[player] = nil
 	states[player] = state
 	publishRun(player, state)
-	if readyRequests[player] == levelOrder[state.levelIndex] then
+	if readyRequests[player] == state.levelOrder[state.levelIndex] then
 		readyRequests[player] = nil
 		state.awaitingBoard = false
 		sendInitialSnapshot(player, state)
@@ -355,7 +405,7 @@ trackChanged.OnServerEvent:Connect(function(player, levelId)
 	levelId = levelId or "Meadow"
 	local state = states[player]
 	if state then
-		if levelId == levelOrder[state.levelIndex] and not state.transitioning then
+		if levelId == state.levelOrder[state.levelIndex] and not state.transitioning then
 			state.awaitingBoard = false
 			sendInitialSnapshot(player, state)
 		end
@@ -424,8 +474,7 @@ local function clearResource(player, state, key, resource)
 	if state.remaining == 0 then
 		state.holding = false
 		state.speed = 0
-		player:SetAttribute("CompletedLevelCount", state.levelIndex)
-		player:SetAttribute("LevelComplete", true)
+		publishProgress(player, state)
 	end
 end
 
@@ -595,7 +644,7 @@ activateBooster.OnServerInvoke = function(player, kind)
 	advanceBoosters(player, state, now)
 	local timer = state.boosters[kind]
 	if kind == "TNT" then
-		if state.tntCount == 0 or state.remaining == 0 then
+		if not state.tntEnabled or state.tntCount == 0 or state.remaining == 0 then
 			return false
 		end
 		local index = math.floor(state.distance)
@@ -681,12 +730,18 @@ end
 advanceLevel.OnServerInvoke = function(player, completedLevel)
 	local state = states[player]
 	if closing or not state or state.saving or state.transitioning or state.remaining > 0
-		or completedLevel ~= levelOrder[state.levelIndex] or not levelOrder[state.levelIndex + 1] then
+		or completedLevel ~= state.levelOrder[state.levelIndex] then
 		return false
 	end
 
 	state.transitioning = true
-	local nextRun = newRun(state.levelIndex + 1)
+	local order = table.clone(state.levelOrder)
+	local index = state.levelIndex + 1
+	if index > #order then
+		table.insert(order, table.remove(order, 1))
+		index = 1
+	end
+	local nextRun = newRun(index, order, state.tntEnabled)
 	local record = saves:save(state.saveKey, state.saveToken, SaveData.capture(nextRun), false)
 	if not record then
 		state.transitioning = false

@@ -112,18 +112,22 @@ second. Boosters start with fresh timers.
 
 ## Level progression (contract v1.5)
 
-The server publishes `LevelId`, `NextLevelId` (unset on the final level),
-`LevelComplete`, and `CompletedLevelCount`. The level IDs, in order, are
+The server publishes `LevelId`, `CurrentLevel` (same ID), `NextLevelId`,
+`LevelComplete`, and `CompletedLevelCount`. `LevelOrder` is a JSON array
+of IDs and `LevelStates` is a JSON object mapping IDs to `locked`,
+`unlocked` or `completed`. The initial order is
 `Meadow`, `Desert`, `North_Land`, `Beach`, `Magic_Forest`,
 `Bamboo_Forest`, and `Volcanic_Plateau`. Each has a matching shared module.
 `AddWagonTier` is the level of the next saw wagon purchased via ADD.
 
-When all resources have been cleared, show the finish screen. If
-`NextLevelId` exists, Continue invokes `AdvanceLevel:InvokeServer(LevelId)`
+When all resources have been cleared, show the finish screen. Continue invokes `AdvanceLevel:InvokeServer(LevelId)`
 and gets a boolean result. The server validates completion and saves the next
 level before publishing the new `LevelId`. Coins, cargo, wagons, upgrades,
 TNT, field piles, and booster timers reset. Prior level completions carry
-over. The final level has no Continue action.
+over within the current circuit. After its last level, the server moves the
+first ID to the end of the saved order and starts at the new first level.
+Continue remains available. TNT is locked on the first level of a new save
+and stays enabled after the player reaches any later level.
 
 When `LevelId` changes, build that level from its shared module, connect or
 retain the snapshot handlers, and request `TrackChanged:FireServer(LevelId)`.
