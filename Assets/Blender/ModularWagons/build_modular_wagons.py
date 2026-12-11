@@ -23,6 +23,10 @@ teal = material("Cargo teal", (.04, .57, .60))
 wood = material("Amber slats", (.58, .27, .08))
 coral = material("Cutter coral", (.89, .17, .105))
 steel = material("Cutter steel", (.57, .73, .80))
+payload_height = 1.75
+# The low side-mounted blade passes below the underframe between the axles.
+rotor_mount = (3.8, 0, -.92)
+harvest_point = (4.99, 0, -payload_height)
 
 
 def finish(name, mat, bevel):
@@ -84,17 +88,19 @@ for side in (-1,1):
 module = saddle = collection("SawWagonMount")
 block("Cutter cradle", (0,0,.25),(4.22,5.6,.49),coral)
 block("Motor casing", (-.67,.72,.73),(2.45,2.43,1.20),coral,.22)
-block("Bearing support", (.75,-.72,.93),(1.28,.60,1.67),iron,.14)
+block("Cutter outrigger", (2.55,0,.28),(2.82,.56,.40),iron,.10)
+block("Cutter drive cover", (3.8,0,.34),(.85,.85,.42),coral,.12)
+disk("Vertical drive shaft", (3.8,0,-.39),.21,.94,iron,(0,0,0))
 for x in (-1.67,-1.20,-.73):
     block(f"Cooling fin {x:+.2f}",(x,.80,1.38),(.16,1.28,.14),brass)
 
 module = rotor = collection("SawWagonRotor")
-disk("CutterDisc", (0,0,0),1.42,.16,steel,(0,math.pi/2,0))
-disk("CutterHub", (.14,0,0),.41,.31,brass,(0,math.pi/2,0))
+disk("CutterDisc", (0,0,0),1.42,.16,steel,(0,0,0))
+disk("CutterHub", (0,0,.12),.41,.25,brass,(0,0,0))
 for i in range(12):
     a=math.tau*i/12
-    tooth=block(f"Tooth {i+1:02}",(0,math.sin(a)*1.44,math.cos(a)*1.44),(.20,.26,.35),steel,.028)
-    tooth.rotation_euler.x=-a
+    tooth=block(f"Tooth {i+1:02}",(math.cos(a)*1.44,math.sin(a)*1.44,0),(.35,.26,.20),steel,.028)
+    tooth.rotation_euler.z=a
 
 
 def export(group):
@@ -118,9 +124,9 @@ def empty(name, location, target):
 
 empty("CouplerIn",(0,-4.3,1.02),chassis)
 empty("CouplerOut",(0,4.3,1.02),chassis)
-empty("PayloadMount",(0,0,1.75),chassis)
-empty("RotorMount",(1.68,-.72,1.48),saddle)
-empty("HarvestPoint",(1.68,-.72,-1.75),saddle)
+empty("PayloadMount",(0,0,payload_height),chassis)
+empty("RotorMount",rotor_mount,saddle)
+empty("HarvestPoint",harvest_point,saddle)
 
 # Show the cargo and cutter assemblies together in the editable source.
 preview = collection("Assembled cargo preview")
@@ -130,26 +136,30 @@ for part in chassis.objects:
     copy.location.x-=7
 for part in cargo.objects:
     part.location.x-=7
-    part.location.z+=1.75
+    part.location.z+=payload_height
 for part in saddle.objects:
-    part.location.z+=1.75
+    part.location.z+=payload_height
 for part in rotor.objects:
-    part.location.x+=1.68
-    part.location.y-=.72
-    part.location.z+=3.23
+    part.location.x+=rotor_mount[0]
+    part.location.y+=rotor_mount[1]
+    part.location.z+=payload_height+rotor_mount[2]
 bpy.ops.wm.save_as_mainfile(filepath=str(output/"ModularWagons.blend"))
 
 meta = {
     "space": "Roblox design studs; +Y up, forward -Z",
     "chassis": {
         "CouplerIn": [0,1.02,-4.3], "CouplerOut": [0,1.02,4.3],
-        "forward": [0,0,-1], "PayloadMount": [0,1.75,0],
+        "forward": [0,0,-1], "PayloadMount": [0,payload_height,0],
         "halfWheelbase": 2.8,
     },
     "payloads": {
         "CargoPod": {"mount": "PayloadMount"},
-        "SawWagonMount": {"mount": "PayloadMount", "RotorMount": [1.68,1.48,-.72], "HarvestPoint": [1.68,-1.75,-.72]},
-        "SawWagonRotor": {"mount": "RotorMount", "rotationAxis": [1,0,0]},
+        "SawWagonMount": {
+            "mount": "PayloadMount",
+            "RotorMount": [rotor_mount[0],rotor_mount[2],rotor_mount[1]],
+            "HarvestPoint": [harvest_point[0],harvest_point[2],harvest_point[1]],
+        },
+        "SawWagonRotor": {"mount": "RotorMount", "rotationAxis": [0,1,0]},
     },
 }
 (output/"mounts.json").write_text(json.dumps(meta,indent=2)+"\n",encoding="utf-8")
