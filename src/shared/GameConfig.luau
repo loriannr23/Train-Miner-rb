@@ -11,21 +11,21 @@ Config.SellZoneRadius = 10
 
 Config.Resources = {
 	Tree = {
-		Label = "Holz",
+		Label = "Wood",
 		MaxHealth = 36,
 		Drop = 3,
 		SellValue = 8,
 		Stages = { "Tree_Full", "Tree_Sparse", "Tree_Bare", "Tree_Stump_Large", "Tree_Stump_Small" },
 	},
 	Stone = {
-		Label = "Stein",
+		Label = "Stone",
 		MaxHealth = 48,
 		Drop = 2,
 		SellValue = 12,
 		Stages = { "Rock_Full", "Rock_Cracked", "Rock_Rubble" },
 	},
 	Crystal = {
-		Label = "Kristall",
+		Label = "Crystal",
 		MaxHealth = 64,
 		Drop = 1,
 		SellValue = 24,
@@ -45,10 +45,10 @@ Config.MergeCoinCost = 0
 Config.XpPerResource = 8
 
 Config.Buildings = {
-	{ Id = "Sawmill", Label = "Pinewood-Sägewerk", Cost = 100, MaterialCost = 0, UnlockLevel = 1, Bonus = "3 Holz → 1 Brett", BonusType = "Process", Position = Vector3.new(32, 0.82, -28) },
-	{ Id = "TownBank", Label = "Wald-Bank", Cost = 250, MaterialCost = 10, UnlockLevel = 1, Bonus = "Münzen ×1,20", BonusType = "Coins", Multiplier = 1.20, Position = Vector3.new(46, 0.82, -28) },
-	{ Id = "TownGym", Label = "Lok-Fitness", Cost = 450, MaterialCost = 25, UnlockLevel = 3, Bonus = "Zugtempo ×1,15", BonusType = "Speed", Multiplier = 1.15, Position = Vector3.new(32, 0.82, -14) },
-	{ Id = "LuckyCasino", Label = "Kristall-Casino", Cost = 900, MaterialCost = 50, UnlockLevel = 5, Bonus = "Säge-Glück ×1,25", BonusType = "Luck", Multiplier = 1.25, Position = Vector3.new(46, 0.82, -14) },
+	{ Id = "Sawmill", Label = "Pinewood-Sawmill", Cost = 100, MaterialCost = 0, UnlockLevel = 1, Bonus = "3 Wood → 1 Brett", BonusType = "Process", Position = Vector3.new(32, 0.82, -28) },
+	{ Id = "TownBank", Label = "Forest Bank", Cost = 250, MaterialCost = 10, UnlockLevel = 1, Bonus = "coins ×1.20", BonusType = "Coins", Multiplier = 1.20, Position = Vector3.new(46, 0.82, -28) },
+	{ Id = "TownGym", Label = "Railway Gym", Cost = 450, MaterialCost = 25, UnlockLevel = 3, Bonus = "Train speed ×1.15", BonusType = "Speed", Multiplier = 1.15, Position = Vector3.new(32, 0.82, -14) },
+	{ Id = "LuckyCasino", Label = "Crystal Casino", Cost = 900, MaterialCost = 50, UnlockLevel = 5, Bonus = "Saw luck ×1.25", BonusType = "Luck", Multiplier = 1.25, Position = Vector3.new(46, 0.82, -14) },
 }
 
 return Config
