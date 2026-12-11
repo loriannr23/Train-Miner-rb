@@ -352,9 +352,68 @@ local function burst(position, resourceType, isBreak)
 	end
 end
 
+-- Each client displays its own cargo on the shared train.
+local cargoAnchors = {}
+local cargoParts = {}
+local cargoFolder
+local function updateCargoDisplay(quantity)
+	if #cargoAnchors == 0 then
+		local prototype = workspace:FindFirstChild("TrainMinerPrototype")
+		local train = prototype and prototype:FindFirstChild("Train")
+		if not train then return end
+		for index = 1, 2 do
+			local wagon = train:FindFirstChild("CargoWagon_" .. index)
+			local anchor = wagon and wagon:FindFirstChild("CargoDisplay")
+			if anchor then table.insert(cargoAnchors, anchor) end
+		end
+		if #cargoAnchors == 0 then return end
+		cargoFolder = Instance.new("Folder")
+		cargoFolder.Name = "LocalTrainCargo"
+		cargoFolder.Parent = workspace
+		gui.Destroying:Connect(function() cargoFolder:Destroy() end)
+		local cargoMotion = RunService.RenderStepped:Connect(function()
+			for index, crate in ipairs(cargoParts) do
+				local anchorIndex = (index - 1) % #cargoAnchors + 1
+				local slot = math.floor((index - 1) / #cargoAnchors)
+				local anchor = cargoAnchors[anchorIndex]
+				if anchor:IsDescendantOf(workspace) then
+					local x = (slot % 2 - 0.5) * 0.85
+					local y = math.floor(slot / 4) * 0.7
+					local z = (math.floor(slot / 2) % 2 - 0.5) * 1.1
+					crate.CFrame = anchor.CFrame * CFrame.new(x, y, z)
+					crate.Transparency = 0
+				else
+					crate.Transparency = 1
+				end
+			end
+		end)
+		gui.Destroying:Connect(function() cargoMotion:Disconnect() end)
+	end
+	local visibleCount = math.clamp(quantity, 0, #cargoAnchors * 8)
+	for index = #cargoParts, visibleCount + 1, -1 do
+		cargoParts[index]:Destroy()
+		cargoParts[index] = nil
+	end
+	for index = #cargoParts + 1, visibleCount do
+		local crate = Instance.new("Part")
+		crate.Name = "CargoCrate"
+		crate.Size = Vector3.new(0.72, 0.65, 0.92)
+		crate.Color = Color3.fromRGB(183, 116, 58)
+		crate.Material = Enum.Material.WoodPlanks
+		crate.Anchored = true
+		crate.CanCollide = false
+		crate.CanTouch = false
+		crate.CanQuery = false
+		crate.Transparency = 1
+		crate.Parent = cargoFolder
+		cargoParts[index] = crate
+	end
+end
+
 local lastUiSound = 0
 local toastRevision = 0
 stateUpdate.OnClientEvent:Connect(function(state, message)
+	updateCargoDisplay(state.Cargo)
 	stats.Text = ("🪙 %d      ⭐ LEVEL %d · %d/%d XP"):format(state.Coins, state.Level, state.XP, state.Level * 80)
 	plankLabel.Text = ("📦 Cargo %d     🪵 planks %d"):format(state.Cargo, state.Planks or 0)
 	local sawLevel = state.EquippedSaw
