@@ -33,21 +33,21 @@ local mounts = game:GetService("HttpService"):JSONDecode([==[
     "SawWagonMount": {
       "mount": "PayloadMount",
       "RotorMount": [
-        1.68,
-        1.48,
-        -0.72
+        3.8,
+        -0.92,
+        0
       ],
       "HarvestPoint": [
-        1.68,
+        4.99,
         -1.75,
-        -0.72
+        0
       ]
     },
     "SawWagonRotor": {
       "mount": "RotorMount",
       "rotationAxis": [
-        1,
         0,
+        1,
         0
       ]
     }
