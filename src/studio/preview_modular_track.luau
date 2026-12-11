@@ -281,4 +281,15 @@ for _, source in pairs(templates) do
 	source.Parent = game:GetService("ServerStorage")
 end
 route.Parent = prototype
+
+local legacyTrack = prototype:FindFirstChild("Track")
+if legacyTrack then
+	for _, part in ipairs(legacyTrack:GetDescendants()) do
+		if part:IsA("BasePart") and (part.Name == "BlueSteelRail" or part.Name == "HoneyWoodSleeper") then
+			part.Transparency = 1
+			part.CanCollide = false
+			part.CanQuery = false
+		end
+	end
+end
 print("Train Miner: attached " .. order .. " track modules. Use Play to check the curve and the sell zone.")
