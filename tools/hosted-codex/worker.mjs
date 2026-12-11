@@ -97,8 +97,31 @@ async function processUpdates() {
     && !issue.labels.some((label) => label.name === "blocked")
     && !pulls.some((pr) => pr.state === "open" && pr.head.ref === "agent/" + role.label + "/" + issue.number)
     && !seen("issue:" + issue.number + ":" + issue.updated_at));
-  if (role === roles.gameplay) await coordinate();
+  if (role === roles.gameplay) {
+    await announceGitHubEvent();
+    await coordinate();
+  }
   if (item) await handleIssue(item);
+}
+
+async function announceGitHubEvent() {
+  const type = process.env.TRAIN_MINER_GITHUB_EVENT;
+  const action = process.env.TRAIN_MINER_GITHUB_ACTION;
+  const number = process.env.TRAIN_MINER_GITHUB_NUMBER ?? "";
+  if (!/^[1-9]\d*$/.test(number)) return;
+  if (type === "issues") {
+    const issue = await gh("/issues/" + number);
+    if (issue.pull_request || Date.parse(issue.updated_at) < cutoff) return;
+    await reply("issue-update:" + number + ":" + issue.updated_at,
+      "Issue #" + number + " (" + action + "): " + issue.html_url);
+  } else if (type === "pull_request_review") {
+    const id = process.env.TRAIN_MINER_REVIEW_ID ?? "";
+    if (!/^[1-9]\d*$/.test(id)) return;
+    const review = await gh("/pulls/" + number + "/reviews/" + id);
+    if (Date.parse(review.submitted_at) < cutoff) return;
+    await reply("review:" + id + ":" + review.state,
+      "Review zu PR #" + number + " (" + review.state + "): " + review.html_url);
+  }
 }
 
 function run(executable, args, env = process.env) {
