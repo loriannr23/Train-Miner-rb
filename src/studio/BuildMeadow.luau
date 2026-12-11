@@ -85,6 +85,7 @@ return function(templates, parent, level)
 
 	local board = Instance.new("Model")
 	board.Name = BOARD_NAME
+	board.WorldPivot = CFrame.identity
 	for _, cell in ipairs(placements) do
 		local template = models[modelFor(cell)]
 		local model = placeModel(template, board, string.format("Tile_%d_%d", cell.x, cell.y), cell.x, cell.y, cell.yaw)

@@ -184,6 +184,9 @@ local overview = false
 local function updateCamera()
 	camera = workspace.CurrentCamera
 	if not camera then return end
+	local train = workspace:FindFirstChild("MeadowTrain")
+	local locomotive = train and train:FindFirstChild("Locomotive")
+	local focus = if not overview and locomotive then locomotive:GetPivot().Position else meadowFocus
 	local offset = if overview then Vector3.new(430, 1090, 430) else Vector3.new(42, 142, 45)
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = 34
@@ -193,9 +196,7 @@ end
 
 workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(updateCamera)
 RunService:BindToRenderStep("TrainMinerCamera", Enum.RenderPriority.Camera.Value + 1, function()
-	if workspace.CurrentCamera and workspace.CurrentCamera.CameraType ~= Enum.CameraType.Scriptable then
-		updateCamera()
-	end
+	updateCamera()
 end)
 updateCamera()
 

@@ -1,0 +1,185 @@
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local TrackMotion = require(script.Parent.TrackMotion)
+local player = Players.LocalPlayer
+local root = ReplicatedStorage:WaitForChild("TrainMiner")
+local trainState = root:WaitForChild("TrainState")
+local trackChanged = root:WaitForChild("TrackChanged")
+local tileChanged = root:WaitForChild("TileChanged")
+
+local palettes = {
+	{"E2423B", "9B2622"}, {"6ED62E", "519E26"}, {"3E67FA"}, {"D89D1C", "CB930D"},
+	{"B94BCD", "9935AA"}, {"0DCEC1", "1C9289"}, {"FF7100"}, {"C9D532", "0AFF1A"},
+	{"68BADD", "3D00DD"}, {"DEDEA3", "BC8B58"}, {"E4A253", "EC5A5A"}, {"22B5A0", "A853B4"},
+	{"D59CAE", "C77065"}, {"8FA4CD", "A36CAF"}, {"AEDEE4", "49D8CD"}, {"E9A471", "F54949"},
+	{"EE0065", "5DBF26"}, {"8F00F6", "4B82B6"}, {"3B0DCB", "CE8000"},
+}
+
+local track, snapshot
+local templates, train
+local vehicles = {}
+local tileUpdates = {}
+local board
+local snapshotRequested = false
+local wagonDirty = true
+
+local function wagonLevels()
+	local value = player:GetAttribute("WagonLevels")
+	if type(value) ~= "string" then return {} end
+	local ok, levels = pcall(HttpService.JSONDecode, HttpService, value)
+	return if ok and type(levels) == "table" then levels else {}
+end
+
+local function setSawColors(model, level)
+	local palette = palettes[level]
+	if not palette then return end
+	for _, part in ipairs(model:GetDescendants()) do
+		if part:IsA("BasePart") then
+			local slot = part:GetAttribute("WagonColorSlot")
+			if slot == 1 or slot == 2 then
+				part.Color = Color3.fromHex(palette[slot] or palette[1])
+			end
+		end
+	end
+end
+
+local function addVehicle(name, index, level)
+	local model = templates:FindFirstChild(name):Clone()
+	model.Name = if name == "SawWagon" then "SawWagon" .. (index - 2) else name
+	for _, part in ipairs(model:GetDescendants()) do
+		if part:IsA("BasePart") then
+			part.Anchored = true
+			part.CanCollide = false
+			part.CanQuery = false
+		end
+	end
+	local saw = model:FindFirstChild("Saw", true)
+	local rest = if saw and saw:IsA("BasePart") then model:GetPivot():ToObjectSpace(saw.CFrame) else nil
+	if level then setSawColors(model, level) end
+	model.Parent = train
+	vehicles[index] = {model = model, saw = saw, rest = rest}
+end
+
+local function syncVehicles()
+	if not train or not track or not snapshot then return end
+	if #vehicles == 0 then
+		addVehicle("Locomotive", 1)
+		addVehicle("CargoWagon", 2)
+	end
+	wagonDirty = false
+	local levels = wagonLevels()
+	for index = #vehicles, #levels + 3, -1 do
+		vehicles[index].model:Destroy()
+		vehicles[index] = nil
+	end
+	for index, level in ipairs(levels) do
+		local slot = index + 2
+		if vehicles[slot] then
+			setSawColors(vehicles[slot].model, level)
+		else
+			addVehicle("SawWagon", slot, level)
+		end
+	end
+end
+
+local function updateTile(cell, hp, maxHp)
+	local id = cell:GetAttribute("TileId")
+	local stages = templates and templates:FindFirstChild("TileStages")
+	if not id or id < 2 then return end
+	local stage = if hp <= 0 then 0 else math.clamp(math.ceil(hp / maxHp * 6), 1, 6)
+	if stage == (cell:GetAttribute("VisualHpStage") or 6) then return end
+	local family = stages and stages:FindFirstChild(tostring(id))
+	local replacement = family and family:FindFirstChild(tostring(stage))
+	if stage > 0 and family and not replacement then return end
+	-- Fireworks and other single-stage resources keep their initial mesh until cleared.
+	if stage > 0 and not replacement then return end
+	local pivot = cell:GetPivot()
+	for _, child in ipairs(cell:GetChildren()) do
+		if child.Name ~= "Ground" and child.Name ~= "OuterKerb" then child:Destroy() end
+	end
+	if replacement then
+		local mesh = replacement:Clone()
+		mesh:PivotTo(pivot)
+		mesh.Parent = cell
+	end
+	if stage == 0 then
+		local ground = cell:FindFirstChild("Ground")
+		if ground and ground:IsA("BasePart") then
+			local parity = (cell:GetAttribute("TileX") + cell:GetAttribute("TileY")) % 2
+			ground.Color = Color3.fromHex(if parity == 0 then "AFF578" else "A4F065")
+		end
+	end
+	cell:SetAttribute("VisualHpStage", stage)
+end
+
+local function applyTileUpdates()
+	if not board or not templates then return end
+	for name, update in pairs(tileUpdates) do
+		local cell = board:FindFirstChild(name)
+		if cell then
+			updateTile(cell, update.hp, update.maxHp)
+			tileUpdates[name] = nil
+		end
+	end
+end
+
+local function requestSnapshot()
+	if snapshotRequested or not templates or not board then return end
+	snapshotRequested = true
+	trackChanged:FireServer(player:GetAttribute("LevelId") or "Meadow")
+end
+
+tileChanged.OnClientEvent:Connect(function(x, y, hp, maxHp)
+	tileUpdates[string.format("Tile_%d_%d", x, y)] = { hp = hp, maxHp = maxHp }
+	applyTileUpdates()
+end)
+trackChanged.OnClientEvent:Connect(function(cells)
+	track = cells
+	snapshot = nil
+end)
+trainState.OnClientEvent:Connect(function(distance, speed, serverTime)
+	snapshot = { distance = distance, speed = speed, serverTime = serverTime }
+end)
+player:GetAttributeChangedSignal("WagonLevels"):Connect(function()
+	wagonDirty = true
+end)
+
+local function connectScene()
+	local nextTemplates = ReplicatedStorage:FindFirstChild("MeadowTrainTemplates")
+	local nextBoard = workspace:FindFirstChild("MeadowBoard")
+	if nextBoard ~= board then
+		board = nextBoard
+		snapshotRequested = false
+	end
+	if nextTemplates and not templates then
+		templates = nextTemplates
+		train = Instance.new("Model")
+		train.Name = "MeadowTrain"
+		train.Parent = workspace
+		-- Initialize after a track snapshot so templates are never visible at the origin.
+	end
+	applyTileUpdates()
+	requestSnapshot()
+end
+ReplicatedStorage.ChildAdded:Connect(connectScene)
+workspace.ChildAdded:Connect(connectScene)
+workspace.ChildRemoved:Connect(connectScene)
+connectScene()
+
+RunService:BindToRenderStep("TrainMinerVehicles", Enum.RenderPriority.Camera.Value - 1, function()
+	if not track or #track < 2 or not snapshot or not train then return end
+	if wagonDirty then syncVehicles() end
+	local now = workspace:GetServerTimeNow()
+	local distance = TrackMotion.distance(snapshot, now)
+	local railHeight = (board and board:GetPivot().Position.Y or 0) + 0.55
+	for index, vehicle in ipairs(vehicles) do
+		local pose = TrackMotion.pose(track, distance - index + 1, railHeight)
+		vehicle.model:PivotTo(pose)
+		if vehicle.rest then
+			vehicle.saw.CFrame = pose * vehicle.rest * CFrame.Angles(0, now * 12 % (2 * math.pi), 0)
+		end
+	end
+end)
