@@ -204,7 +204,7 @@ updateCamera()
 local function menuButton(name, y)
 	local button = panel(create("TextButton", hud, {
 		AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 13, y, 0),
-		Size = UDim2.fromOffset(42, 42), Text = "", TextColor3 = ink,
+		Size = UDim2.fromOffset(42, 42), Text = if iconAtlas.available then "" else name, TextColor3 = ink,
 		TextScaled = true, Font = font,
 	}), Color3.fromRGB(199, 217, 236))
 	icon(button, name, UDim2.fromScale(0.86, 0.86), UDim2.fromScale(0.07, 0.07))
