@@ -1,6 +1,6 @@
 local TweenService = game:GetService("TweenService")
 
-local ResourcePalette = require(script.Parent.ResourcePalette)
+local ResourcePalette = require(script.Parent:WaitForChild("ResourcePalette"))
 
 local CargoTower = {}
 CargoTower.__index = CargoTower

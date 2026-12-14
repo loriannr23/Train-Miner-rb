@@ -2,7 +2,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
-local iconAtlas = require(script.Parent.HudIconAtlas)
+local iconAtlas = require(script.Parent:WaitForChild("HudIconAtlas"))
 
 local player = Players.LocalPlayer
 local root = ReplicatedStorage:WaitForChild("TrainMiner")
@@ -207,6 +207,7 @@ local function menuButton(name, y)
 		Size = UDim2.fromOffset(42, 42), Text = if iconAtlas.available then "" else name, TextColor3 = ink,
 		TextScaled = true, Font = font,
 	}), Color3.fromRGB(199, 217, 236))
+	button:FindFirstChildOfClass("UIStroke").ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	icon(button, name, UDim2.fromScale(0.86, 0.86), UDim2.fromScale(0.07, 0.07))
 	return button
 end

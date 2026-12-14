@@ -14,7 +14,7 @@ end
 local ok, content = pcall(function()
 	local image = AssetService:CreateEditableImage({Size = dimensions})
 	if not image then return nil end
-	local source = require(script.Parent.HudIconPixels)
+	local source = require(script.Parent:WaitForChild("HudIconPixels"))
 	local encoded = buffer.fromstring((source:gsub("%s+", "")))
 	local compressed = EncodingService:Base64Decode(encoded)
 	local pixels = EncodingService:DecompressBuffer(compressed, Enum.CompressionAlgorithm.Zstd)
