@@ -2,6 +2,8 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+Players.CharacterAutoLoads = false
+
 local root = ReplicatedStorage:WaitForChild("TrainMiner")
 local shared = root:WaitForChild("Shared")
 local Config = require(shared.Config)
