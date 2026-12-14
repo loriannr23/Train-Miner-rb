@@ -36,6 +36,7 @@ local trackDirty = false
 local piles = FieldPiles.new()
 local boardWatch
 local pendingPiles = {}
+local chassisNames = {Locomotive = "Train_B_Color", CargoWagon = "Cargo_B_Color", SawWagon = "Saw_B_Color_2"}
 
 local function levelData()
 	local module = levels:FindFirstChild(player:GetAttribute("LevelId") or "Meadow")
@@ -85,6 +86,20 @@ end
 local function addVehicle(name, index, level)
 	local model = templates:FindFirstChild(name):Clone()
 	model.Name = if name == "SawWagon" then "SawWagon" .. (index - 2) else name
+	-- Keep one tile between pivots so the render stays aligned with the server's wagon cells.
+	local _, size = model:GetBoundingBox()
+	local length = size.Z
+	if length > 0 then model:ScaleTo(model:GetScale() * 7.7 / length) end
+	local pivot = model:GetPivot()
+	local chassis = model:FindFirstChild(chassisNames[name])
+	local wheelBottom = 0
+	if chassis and chassis:IsA("BasePart") then
+		local localPose = pivot:ToObjectSpace(chassis.CFrame)
+		local halfHeight = (math.abs(localPose.RightVector.Y) * chassis.Size.X
+			+ math.abs(localPose.UpVector.Y) * chassis.Size.Y
+			+ math.abs(localPose.LookVector.Y) * chassis.Size.Z) / 2
+		wheelBottom = localPose.Position.Y - halfHeight
+	end
 	for _, part in ipairs(model:GetDescendants()) do
 		if part:IsA("BasePart") then
 			part.Anchored = true
@@ -96,7 +111,7 @@ local function addVehicle(name, index, level)
 	local rest = if saw and saw:IsA("BasePart") then model:GetPivot():ToObjectSpace(saw.CFrame) else nil
 	if level then setSawColors(model, level) end
 	model.Parent = train
-	vehicles[index] = {model = model, saw = saw, rest = rest}
+	vehicles[index] = {model = model, saw = saw, rest = rest, wheelBottom = wheelBottom}
 end
 
 local function syncVehicles()
@@ -222,7 +237,7 @@ trackChanged.OnClientEvent:Connect(function(cells)
 	snapshot = nil
 end)
 trainState.OnClientEvent:Connect(function(distance, speed, serverTime)
-	snapshot = { distance = distance, speed = speed, serverTime = serverTime }
+	snapshot = TrackMotion.receive(snapshot, distance, speed, serverTime, workspace:GetServerTimeNow(), track and #track)
 end)
 player:GetAttributeChangedSignal("WagonLevels"):Connect(function()
 	wagonDirty = true
@@ -284,9 +299,10 @@ RunService:BindToRenderStep("TrainMinerVehicles", Enum.RenderPriority.Camera.Val
 	local now = workspace:GetServerTimeNow()
 	if cargoTower then cargoTower:pulse(now) end
 	local distance = TrackMotion.distance(snapshot, now)
-	local railHeight = (board and board:GetPivot().Position.Y or 0) + 0.55
+	-- The imported Meadow rail heads are about 1.09 studs above the board.
+	local railHeight = (board and board:GetPivot().Position.Y or 0) + 1.09
 	for index, vehicle in ipairs(vehicles) do
-		local pose = TrackMotion.pose(track, distance - index + 1, railHeight)
+		local pose = TrackMotion.pose(track, distance - index + 1, railHeight - vehicle.wheelBottom)
 		vehicle.model:PivotTo(pose)
 		if vehicle.rest then
 			vehicle.saw.CFrame = pose * vehicle.rest * CFrame.Angles(0, now * 12 % (2 * math.pi), 0)
